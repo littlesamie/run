@@ -1,28 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Heart,
   Coins,
   Key,
   Zap,
   Pause,
   Play,
   RotateCcw,
-  Volume2,
-  VolumeX,
-  Shield,
-  Sparkles,
   Maximize2,
   Minimize2,
   Smartphone,
   RotateCw,
   Palette,
-  Gamepad2,
 } from 'lucide-react';
 import { GameEngine } from '../engine/GameEngine';
 import { HERO_CLASSES } from '../data/defaultLevels';
 import { DIFFICULTY_CONFIGS, GameSettings, HandheldSkin, HeroClassType, LevelData, LevelStats, SKIN_CONFIGS, isSkinUnlocked } from '../types';
 import { soundManager } from '../audio/SoundManager';
 import { NintendoController } from './NintendoController';
+import { DeviceType, getDeviceType, isMobileOrTabletDevice } from '../utils/device';
 
 interface GameCanvasProps {
   level: LevelData;
@@ -70,6 +65,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const [isPaused, setIsPaused] = useState(false);
   const [isGameOver, setIsGameOver] = useState(false);
   const [bossHp, setBossHp] = useState<{ current: number; max: number; name: string } | null>(null);
+  const [combo, setCombo] = useState(0);
   const [specialCooldown, setSpecialCooldown] = useState(0);
   const [timerDisplay, setTimerDisplay] = useState('00:00.0');
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -77,41 +73,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   // Device & Orientation State
   const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1024);
   const [windowHeight, setWindowHeight] = useState(typeof window !== 'undefined' ? window.innerHeight : 768);
-  // Accurately detect whether device is a mobile phone / tablet vs a laptop / desktop PC
-  const checkIsMobileOrTabletDevice = () => {
-    if (typeof window === 'undefined') return false;
-    const ua = navigator.userAgent || '';
-    const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Tablet|Mobi|Silk/i.test(ua);
-    const isIPad = (navigator.platform === 'MacIntel' || /Macintosh/i.test(ua)) && (navigator.maxTouchPoints && navigator.maxTouchPoints > 1);
-    const isAndroidTablet = /Android/i.test(ua) && !/Mobile/i.test(ua);
-    const isCoarse = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
-    const isFine = window.matchMedia?.('(pointer: fine)')?.matches ?? false;
+  const [deviceType, setDeviceType] = useState<DeviceType>(() => getDeviceType());
 
-    // Mobile or tablet if mobile UA, iPad, Android tablet, or coarse touch without fine mouse
-    return isMobileUA || isIPad || isAndroidTablet || (isCoarse && !isFine);
-  };
-
-  const checkIsTabletDevice = () => {
-    if (typeof window === 'undefined') return false;
-    const ua = navigator.userAgent || '';
-    const isIPad = (navigator.platform === 'MacIntel' || /Macintosh/i.test(ua)) && (navigator.maxTouchPoints && navigator.maxTouchPoints > 1);
-    const isAndroidTablet = /Android/i.test(ua) && !/Mobile/i.test(ua);
-    const isTabletUA = /iPad|Tablet|Silk/i.test(ua);
-    const isLargeTouch = ('ontouchstart' in window || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)) && window.innerWidth >= 768;
-    return isIPad || isAndroidTablet || isTabletUA || isLargeTouch;
-  };
-
-  // State: Laptop/Desktop defaults to FALSE (no touch controls), Mobile & Tablet defaults to TRUE
-  const [isMobileOrTablet, setIsMobileOrTablet] = useState<boolean>(() => {
-    const isTouchDevice = checkIsMobileOrTabletDevice();
-    if (settings.showTouchControls !== undefined) {
-      return isTouchDevice ? settings.showTouchControls !== false : settings.showTouchControls === true;
-    }
-    return isTouchDevice;
-  });
-  const [deviceType, setDeviceType] = useState<'mobile' | 'tablet'>(() => {
-    return checkIsTabletDevice() ? 'tablet' : 'mobile';
-  });
+  // Strict separation: On-screen touch controls ONLY on mobile & tablet, NEVER on laptops/desktops
+  const showMobileControls = deviceType !== 'desktop';
 
   const [forcedOrientation, setForcedOrientation] = useState<'auto' | 'landscape' | 'portrait'>(
     settings.forceOrientation || 'auto'
@@ -130,17 +95,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   useEffect(() => {
     const detectDevice = () => {
       if (typeof window === 'undefined') return;
-      const isActualMobileOrTablet = checkIsMobileOrTabletDevice();
-      const isTablet = checkIsTabletDevice();
-      setDeviceType(isTablet ? 'tablet' : 'mobile');
-
-      // Laptop/Desktop PC: Controls hidden by default (user uses keyboard!)
-      // Mobile / Tablet: Controls shown by default
-      const shouldShowControls = isActualMobileOrTablet
-        ? (settings.showTouchControls !== false)
-        : (settings.showTouchControls === true);
-
-      setIsMobileOrTablet(shouldShowControls);
+      setDeviceType(getDeviceType());
       setWindowWidth(window.innerWidth);
       setWindowHeight(window.innerHeight);
       setIsFullscreen(!!document.fullscreenElement);
@@ -156,7 +111,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       window.removeEventListener('orientationchange', detectDevice);
       document.removeEventListener('fullscreenchange', detectDevice);
     };
-  }, [settings.showTouchControls]);
+  }, []);
 
   const physicalIsLandscape = windowWidth > windowHeight;
   const effectiveIsLandscape =
@@ -164,21 +119,11 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       ? physicalIsLandscape
       : forcedOrientation === 'landscape';
 
-  // Virtual Landscape: When phone is physically held vertically in portrait, but landscape orientation is desired.
-  // ONLY for actual mobile devices (never rotate desktop PC screen!)
-  const isMobileUA = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Tablet|Mobi|Silk/i.test(navigator.userAgent || '');
-  const needsVirtualLandscape = isMobileUA && effectiveIsLandscape && !physicalIsLandscape;
+  // Virtual Landscape: ONLY on mobile/tablet when held vertically in portrait and landscape is chosen
+  const needsVirtualLandscape = isMobileOrTabletDevice() && effectiveIsLandscape && !physicalIsLandscape;
 
-  // Only consider portrait handheld console mode if in portrait and not in virtual landscape
-  const isPortraitHandheld = !effectiveIsLandscape && !needsVirtualLandscape;
-
-  // Toggle On-Screen Touch Controls directly from HUD
-  const handleToggleTouchControls = () => {
-    soundManager.playCoin();
-    const nextVal = !isMobileOrTablet;
-    setIsMobileOrTablet(nextVal);
-    onUpdateSettings?.({ showTouchControls: nextVal });
-  };
+  // Portrait handheld console mode applies only on mobile/tablet when not in landscape
+  const isPortraitHandheld = showMobileControls && !effectiveIsLandscape && !needsVirtualLandscape;
 
   // Toggle Screen Orientation manually
   const handleToggleOrientation = async () => {
@@ -253,6 +198,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     setCoins(0);
     setKeys(0);
     setSpecialCooldown(0);
+    setCombo(0);
     setTimerDisplay('00:00.0');
     setBossHp(null);
     setHealth(initialMaxHp);
@@ -305,6 +251,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         },
         onBossHealthUpdate: (current, max, name) => {
           setBossHp({ current, max, name });
+        },
+        onComboUpdate: (newCombo) => {
+          setCombo(newCombo);
         },
       }
     );
@@ -530,56 +479,43 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       <div className="absolute top-10 right-10 w-48 h-48 bg-[#FF416C] rounded-full blur-[90px] opacity-15 pointer-events-none" />
       <div className="absolute bottom-10 left-10 w-60 h-60 bg-[#00B4DB] rounded-full blur-[100px] opacity-15 pointer-events-none" />
 
-      {/* ----------------------------------------------------
-          PORTRAIT TRANSLUCENT HEADER (Visible on Mobile/Tablet in Portrait)
-          ---------------------------------------------------- */}
+      {/* Mobile Portrait Top Bar */}
       {isPortraitHandheld && (
-        <div className="w-full bg-[#141226]/60 backdrop-blur-md border-b border-white/15 px-4 py-2 flex items-center justify-between z-20 shrink-0">
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5">
-              <div className="w-2.5 h-2.5 rounded-full bg-[#ef4444] shadow-[0_0_8px_#ef4444] animate-pulse" />
-              <span className="font-pixel text-[8px] text-[#8E9299] tracking-wider uppercase">BATTERY</span>
-            </div>
-            <span className="text-white/40">•</span>
-            <span className="font-pixel text-[9px] text-[#FFD700] tracking-wider font-bold">
-              PIXEL_BOY // TOUCH
+        <div className="w-full bg-[#141226]/80 backdrop-blur-md border-b border-white/15 px-3 py-1.5 flex items-center justify-between z-20 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-pixel text-[9px] text-[#FFD700] tracking-wider font-bold whitespace-nowrap">
+              PIXEL QUEST
+            </span>
+            <span className="text-white/30" aria-hidden="true">·</span>
+            <span className="text-[11px] font-mono text-white/80 truncate tabular-nums">
+              Stage {level.levelNumber || 1}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <span
-              className="px-2 py-0.5 rounded text-[8px] font-pixel font-bold uppercase border border-black shadow-sm"
+              className="px-2 py-0.5 rounded text-[8px] font-pixel font-bold uppercase border border-black shadow-sm whitespace-nowrap"
               style={{ backgroundColor: diffConfig.color, color: '#000000' }}
             >
               {diffConfig.badge}
             </span>
 
             <button
-              onClick={handleToggleTouchControls}
-              className={`p-1.5 rounded-lg border transition-all ${
-                isMobileOrTablet
-                  ? 'bg-[#00FFD1]/20 border-[#00FFD1] text-[#00FFD1]'
-                  : 'bg-white/10 hover:bg-white/20 border-white/25 text-white/50'
-              }`}
-              title="Toggle Touch Controls"
-            >
-              <Gamepad2 size={13} />
-            </button>
-
-            <button
               onClick={handleToggleOrientation}
-              className="p-1.5 bg-white/10 hover:bg-white/20 border border-white/25 text-[#00FFD1] rounded-lg active:scale-95 transition-all"
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center bg-white/10 hover:bg-white/20 border border-white/25 text-[#00FFD1] rounded-lg active:scale-95 transition-all"
               title="Switch to Landscape Mode"
+              aria-label="Switch to Landscape Mode"
             >
-              <Smartphone size={13} className="rotate-90" />
+              <Smartphone size={14} className="rotate-90" />
             </button>
 
             <button
               onClick={handleCycleSkin}
-              className="p-1.5 bg-white/10 hover:bg-white/20 border border-white/25 text-[#FFD700] rounded-lg active:scale-95 transition-all"
-              title={`Skin: ${settings.handheldSkin || 'vibrant'}`}
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center bg-white/10 hover:bg-white/20 border border-white/25 text-[#FFD700] rounded-lg active:scale-95 transition-all"
+              title={`Skin: ${activeSkinConf.name}`}
+              aria-label="Cycle Handheld Skin"
             >
-              <Palette size={13} />
+              <Palette size={14} />
             </button>
           </div>
         </div>
@@ -612,123 +548,128 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         {settings.crtFilter && <div className="absolute inset-0 crt-overlay crt-flicker pointer-events-none z-10" />}
 
         {/* TOP HUD BAR */}
-        <div className="absolute top-2 sm:top-3 left-2 sm:left-3 right-2 sm:right-3 flex items-center justify-between pointer-events-none z-20">
-          {/* LEFT: Hero Tag, Crystals/Coins & Active Skin Capability Perk */}
-          <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
-            <div className="bg-[#1a1a2e]/90 backdrop-blur-md rounded-xl sm:rounded-2xl py-0.5 sm:py-1 px-2 sm:px-3 border-2 sm:border-3 border-white flex flex-col justify-center shadow-[3px_3px_0_0_#000]">
-              <span className="text-[7px] sm:text-[8px] uppercase font-black text-[#8E9299] tracking-widest leading-none">Hero</span>
-              <span className="text-[11px] sm:text-xs font-black text-white italic tracking-tighter uppercase leading-tight">
+        <div className="absolute top-2 sm:top-3 left-2 sm:left-3 right-2 sm:right-3 flex items-center justify-between gap-2 pointer-events-none z-20">
+          {/* LEFT: Hero, Stage, Crystals & Skin Perk */}
+          <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto min-w-0">
+            <div className="bg-[#1a1a2e]/90 backdrop-blur-md rounded-xl sm:rounded-2xl py-1 px-2 sm:px-3 border-2 border-white flex flex-col justify-center shadow-[3px_3px_0_0_#000] shrink-0">
+              <span className="text-[7px] sm:text-[8px] uppercase font-black text-[#8E9299] tracking-widest leading-none">
+                Stage <span className="tabular-nums">{level.levelNumber || 1}</span>
+              </span>
+              <span className="text-[11px] sm:text-xs font-black text-white italic tracking-tighter uppercase leading-tight whitespace-nowrap">
                 {heroConfig.name}
               </span>
             </div>
 
-            <div className="bg-[#1a1a2e]/90 backdrop-blur-md rounded-xl sm:rounded-2xl py-0.5 sm:py-1 px-2 sm:px-3 border-2 sm:border-3 border-white flex flex-col justify-center shadow-[3px_3px_0_0_#000]">
-              <span className="text-[7px] sm:text-[8px] uppercase font-black text-[#8E9299] tracking-widest leading-none">Crystals</span>
-              <span className="text-[11px] sm:text-xs font-black text-[#00FFD1] leading-tight flex items-center gap-1 font-mono">
-                <Coins size={12} className="text-[#00FFD1]" /> {coins.toString().padStart(2, '0')}
+            <div className="bg-[#1a1a2e]/90 backdrop-blur-md rounded-xl sm:rounded-2xl py-1 px-2 sm:px-3 border-2 border-white flex flex-col justify-center shadow-[3px_3px_0_0_#000] shrink-0">
+              <span className="text-[7px] sm:text-[8px] uppercase font-black text-[#8E9299] tracking-widest leading-none">
+                Crystals
+              </span>
+              <span className="text-[11px] sm:text-xs font-black text-[#00FFD1] leading-tight flex items-center gap-1 font-mono tabular-nums">
+                <Coins size={12} className="text-[#00FFD1] shrink-0" /> {coins.toString().padStart(2, '0')}
               </span>
             </div>
 
-            {/* Hardware Skin Perk Badge */}
-            <div
+            {/* Hardware Skin Perk Badge (Desktop & wide tablets) */}
+            <button
+              type="button"
               onClick={() => (onOpenSkinsModal ? onOpenSkinsModal() : handleCycleSkin())}
-              className="bg-[#1a1a2e]/90 backdrop-blur-md rounded-xl sm:rounded-2xl py-0.5 sm:py-1 px-2 sm:px-2.5 border-2 sm:border-3 border-white flex flex-col justify-center shadow-[3px_3px_0_0_#000] cursor-pointer hover:border-[#00FFD1] transition-all"
-              title={`Hardware Perk: ${activeSkinConf.name} - ${activeSkinConf.capability.description} (Click to switch)`}
+              className="hidden sm:flex bg-[#1a1a2e]/90 backdrop-blur-md rounded-2xl py-1 px-2.5 border-2 border-white flex-col justify-center shadow-[3px_3px_0_0_#000] cursor-pointer hover:border-[#00FFD1] transition-all text-left shrink-0"
+              title={`Hardware Perk: ${activeSkinConf.name} - ${activeSkinConf.capability.description}`}
             >
-              <span className="text-[6.5px] sm:text-[7.5px] uppercase font-black text-[#8E9299] tracking-widest leading-none">Perk</span>
+              <span className="text-[7.5px] uppercase font-black text-[#8E9299] tracking-widest leading-none">Perk</span>
               <span
-                className="text-[8.5px] sm:text-[9.5px] font-pixel font-bold uppercase leading-tight truncate max-w-[85px] sm:max-w-[120px]"
+                className="text-[9.5px] font-pixel font-bold uppercase leading-tight truncate max-w-[120px]"
                 style={{ color: activeSkinConf.themeColor }}
               >
                 {activeSkinConf.capability.badge}
               </span>
-            </div>
+            </button>
 
             {keys > 0 && (
-              <div className="bg-[#1a1a2e]/90 backdrop-blur-md rounded-xl sm:rounded-2xl py-0.5 sm:py-1 px-2 border-2 sm:border-3 border-[#FFD700] flex items-center gap-1 shadow-[3px_3px_0_0_#000]">
+              <div className="bg-[#1a1a2e]/90 backdrop-blur-md rounded-xl sm:rounded-2xl py-1 px-2 border-2 border-[#FFD700] flex items-center gap-1 shadow-[3px_3px_0_0_#000] shrink-0">
                 <Key size={12} className="text-[#FFD700]" />
-                <span className="text-xs font-black text-[#FFD700] font-mono">{keys}</span>
+                <span className="text-xs font-black text-[#FFD700] font-mono tabular-nums">{keys}</span>
               </div>
             )}
           </div>
 
-          {/* CENTER: Health Meter */}
-          <div className="bg-[#1a1a2e]/90 backdrop-blur-md rounded-xl sm:rounded-2xl py-0.5 sm:py-1 px-2.5 sm:px-3.5 border-2 sm:border-3 border-white flex flex-col items-center justify-center shadow-[3px_3px_0_0_#000] pointer-events-auto">
-            <div className="flex items-center gap-1 sm:gap-1.5">
-              {Array.from({ length: maxHealth }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className={`w-3.5 h-3.5 sm:w-5 sm:h-5 rounded-full border border-black sm:border-2 shadow-[1px_1px_0_0_#000] transition-all ${
-                    idx < health ? 'bg-[#FF416C] shadow-[0_0_8px_#FF416C]' : 'bg-white/10'
-                  }`}
-                />
-              ))}
+          {/* CENTER: Health Meter + Combo Multiplier */}
+          <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+            <div className="bg-[#1a1a2e]/90 backdrop-blur-md rounded-xl sm:rounded-2xl py-1 px-2 sm:px-3 border-2 border-white flex flex-col items-center justify-center shadow-[3px_3px_0_0_#000]">
+              <div className="flex items-center gap-1">
+                {Array.from({ length: maxHealth }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className={`w-3 h-3 sm:w-4 sm:h-4 rounded-full border border-black sm:border-2 shadow-[1px_1px_0_0_#000] transition-all ${
+                      idx < health ? 'bg-[#FF416C] shadow-[0_0_6px_#FF416C]' : 'bg-white/10'
+                    }`}
+                  />
+                ))}
+              </div>
+              <span className="text-[6.5px] sm:text-[8px] font-black text-[#8E9299] uppercase tracking-widest mt-0.5 leading-none tabular-nums whitespace-nowrap">
+                HP {health}/{maxHealth} · {diffConfig.badge}
+              </span>
             </div>
-            <span className="text-[6px] sm:text-[8px] font-black text-[#8E9299] uppercase tracking-widest mt-0.5 leading-none">
-              Health ({diffConfig.badge})
-            </span>
+
+            {combo >= 2 && (
+              <div className="bg-[#FFD700] border-2 border-black rounded-xl sm:rounded-2xl px-2 sm:px-2.5 py-1 shadow-[3px_3px_0_0_#000] flex flex-col items-center justify-center">
+                <span className="font-pixel text-[8px] sm:text-[10px] font-black text-black leading-none tabular-nums whitespace-nowrap">
+                  {combo}x
+                </span>
+                <span className="text-[6px] sm:text-[7px] font-black uppercase text-black tracking-wider leading-tight">
+                  COMBO
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* RIGHT: Special Skill, Controls, Orientation, Fullscreen & Pause */}
-          <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
-            {/* Special Skill Pill */}
+          {/* RIGHT: Special Boost, Orientation (Mobile/Tablet Only), Restart, Fullscreen & Pause */}
+          <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto shrink-0">
             <div
-              className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl sm:rounded-2xl border-2 sm:border-3 font-pixel text-[8px] sm:text-[9px] flex items-center gap-1 sm:gap-1.5 shadow-[3px_3px_0_0_#000] transition-all ${
+              className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl sm:rounded-2xl border-2 font-pixel text-[8px] sm:text-[9px] flex items-center gap-1 shadow-[3px_3px_0_0_#000] transition-all tabular-nums whitespace-nowrap ${
                 specialCooldown <= 0
-                  ? 'bg-[#00B4DB] border-white text-black font-black shadow-[0_0_12px_rgba(0,180,219,0.5)]'
+                  ? 'bg-[#00B4DB] border-white text-black font-black shadow-[0_0_10px_rgba(0,180,219,0.45)]'
                   : 'bg-[#1a1a2e] border-white/60 text-[#8E9299]'
               }`}
             >
-              <Zap size={11} className={specialCooldown <= 0 ? 'fill-black text-black' : ''} />
+              <Zap size={11} className={specialCooldown <= 0 ? 'fill-black text-black shrink-0' : 'shrink-0'} />
               <span>{specialCooldown <= 0 ? 'BOOST' : `${specialCooldown.toFixed(1)}s`}</span>
             </div>
 
-            {/* Touch Controls Toggle Button */}
-            <button
-              onClick={handleToggleTouchControls}
-              className={`p-1.5 sm:p-2 border-2 sm:border-3 rounded-xl sm:rounded-2xl active:translate-x-0.5 active:translate-y-0.5 transition-all shadow-[3px_3px_0_0_#000] ${
-                isMobileOrTablet
-                  ? 'bg-[#00FFD1]/20 border-[#00FFD1] text-[#00FFD1] shadow-[0_0_10px_rgba(0,255,209,0.3)]'
-                  : 'bg-[#1a1a2e] hover:bg-[#24243e] border-white/50 text-neutral-400'
-              }`}
-              title={isMobileOrTablet ? 'Touch Controls: Active (Click to Hide)' : 'Touch Controls: Off (Click to Enable)'}
-            >
-              <Gamepad2 size={13} className={isMobileOrTablet ? 'text-[#00FFD1]' : 'text-neutral-400'} />
-            </button>
+            {showMobileControls && (
+              <button
+                onClick={handleToggleOrientation}
+                className="min-w-[34px] min-h-[34px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center bg-[#1a1a2e] hover:bg-[#24243e] border-2 border-white text-[#FFD700] rounded-xl active:translate-x-0.5 active:translate-y-0.5 transition-all shadow-[3px_3px_0_0_#000]"
+                title={`Orientation: ${effectiveIsLandscape ? 'Landscape' : 'Portrait'}`}
+                aria-label="Toggle Screen Orientation"
+              >
+                <Smartphone size={13} className={effectiveIsLandscape ? 'rotate-90 text-[#FFD700]' : 'text-[#00FFD1]'} />
+              </button>
+            )}
 
-            {/* Switch Orientation Button */}
-            <button
-              onClick={handleToggleOrientation}
-              className="p-1.5 sm:p-2 bg-[#1a1a2e] hover:bg-[#24243e] border-2 sm:border-3 border-white text-[#FFD700] rounded-xl sm:rounded-2xl active:translate-x-0.5 active:translate-y-0.5 transition-all shadow-[3px_3px_0_0_#000]"
-              title={`Orientation: ${effectiveIsLandscape ? 'Landscape' : 'Portrait'} (Click to Switch)`}
-            >
-              <Smartphone size={13} className={effectiveIsLandscape ? 'rotate-90 text-[#FFD700]' : 'text-[#00FFD1]'} />
-            </button>
-
-            {/* Quick Restart Button */}
             <button
               onClick={handleRestartStage}
-              className="p-1.5 sm:p-2 bg-[#1a1a2e] hover:bg-[#24243e] border-2 sm:border-3 border-white text-[#00FFD1] hover:text-white rounded-xl sm:rounded-2xl active:translate-x-0.5 active:translate-y-0.5 transition-all shadow-[3px_3px_0_0_#000]"
+              className="min-w-[34px] min-h-[34px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center bg-[#1a1a2e] hover:bg-[#24243e] border-2 border-white text-[#00FFD1] hover:text-white rounded-xl active:translate-x-0.5 active:translate-y-0.5 transition-all shadow-[3px_3px_0_0_#000]"
               title="Restart Level (R)"
               aria-label="Restart Level"
             >
               <RotateCcw size={13} />
             </button>
 
-            {/* Fullscreen Button */}
             <button
               onClick={toggleFullscreen}
-              className="p-1.5 sm:p-2 bg-[#1a1a2e] hover:bg-[#24243e] border-2 sm:border-3 border-white text-[#FFD700] rounded-xl sm:rounded-2xl active:translate-x-0.5 active:translate-y-0.5 transition-all shadow-[3px_3px_0_0_#000]"
+              className="hidden sm:flex min-w-[36px] min-h-[36px] items-center justify-center bg-[#1a1a2e] hover:bg-[#24243e] border-2 border-white text-[#FFD700] rounded-xl active:translate-x-0.5 active:translate-y-0.5 transition-all shadow-[3px_3px_0_0_#000]"
               title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+              aria-label="Toggle Fullscreen"
             >
               {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
             </button>
 
-            {/* Pause Button */}
             <button
               onClick={handleTogglePause}
-              className="p-1.5 sm:p-2 bg-[#1a1a2e] hover:bg-[#24243e] border-2 sm:border-3 border-white text-white rounded-xl sm:rounded-2xl active:translate-x-0.5 active:translate-y-0.5 transition-all shadow-[3px_3px_0_0_#000]"
-              title="Pause Game"
+              className="min-w-[34px] min-h-[34px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center bg-[#1a1a2e] hover:bg-[#24243e] border-2 border-white text-white rounded-xl active:translate-x-0.5 active:translate-y-0.5 transition-all shadow-[3px_3px_0_0_#000]"
+              title="Pause Game (ESC)"
+              aria-label="Pause Game"
             >
               {isPaused ? <Play size={13} className="text-[#FFD700]" /> : <Pause size={13} className="text-white" />}
             </button>
@@ -737,16 +678,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
         {/* BOSS HEALTH BAR */}
         {bossHp && bossHp.current > 0 && (
-          <div className="absolute top-14 sm:top-16 left-1/2 -translate-x-1/2 w-72 sm:w-[420px] bg-[#1a1a2e] border-3 border-white rounded-2xl p-2 sm:p-2.5 z-20 text-center pointer-events-none shadow-[6px_6px_0_0_#000]">
+          <div className="absolute top-13 sm:top-16 left-1/2 -translate-x-1/2 w-64 sm:w-[400px] bg-[#1a1a2e]/95 border-2 sm:border-3 border-white rounded-2xl p-2 z-20 text-center pointer-events-none shadow-[5px_5px_0_0_#000]">
             <div className="flex items-center justify-between text-[9px] sm:text-[10px] uppercase font-black tracking-widest text-[#FF416C] mb-1">
-              <span className="italic">{bossHp.name}</span>
-              <span className="font-mono text-[#FFD700]">
+              <span className="italic truncate">{bossHp.name}</span>
+              <span className="font-mono text-[#FFD700] tabular-nums whitespace-nowrap ml-2">
                 {bossHp.current} / {bossHp.max} HP
               </span>
             </div>
-            <div className="w-full h-3.5 sm:h-4 bg-black rounded-xl border-2 border-black overflow-hidden p-0.5">
+            <div className="w-full h-3 sm:h-3.5 bg-black rounded-xl border-2 border-black overflow-hidden p-0.5">
               <div
-                className="h-full bg-gradient-to-r from-[#FF416C] via-[#FF0080] to-[#FFD700] rounded-lg transition-all duration-200 shadow-[0_0_10px_#FF416C]"
+                className="h-full bg-gradient-to-r from-[#FF416C] via-[#FF0080] to-[#FFD700] rounded-lg transition-all duration-200"
                 style={{ width: `${Math.max(0, (bossHp.current / bossHp.max) * 100)}%` }}
               />
             </div>
@@ -758,31 +699,27 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           <div className="absolute inset-0 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center z-30 font-sans">
             <div className="bg-[#1a1a2e] border-4 border-white p-6 sm:p-7 rounded-3xl text-center max-w-sm w-full mx-4 shadow-[8px_8px_0_0_#000] space-y-3 sm:space-y-4">
               <div className="space-y-1">
-                <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#24243e] rounded-full border border-white/20">
-                  <span
-                    className="w-2 h-2 rounded-full"
-                    style={{ backgroundColor: diffConfig.color }}
-                  />
-                  <span className="font-pixel text-[9px] text-white uppercase">{diffConfig.name}</span>
+                <div className="text-[10px] font-pixel uppercase tracking-widest" style={{ color: diffConfig.color }}>
+                  Difficulty · {diffConfig.name}
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-black text-white italic tracking-tighter">GAME PAUSED</h2>
               </div>
-              <p className="text-xs text-[#8E9299] font-mono leading-relaxed">
-                Stage: <span className="text-[#00FFD1] font-bold">{level.name}</span> • Timer: {timerDisplay}
+              <p className="text-xs text-[#8E9299] font-mono leading-relaxed tabular-nums">
+                Stage: <span className="text-[#00FFD1] font-bold">{level.name}</span> · Timer: {timerDisplay}
               </p>
 
               <div className="flex flex-col gap-2 pt-2">
                 <button
                   onClick={handleTogglePause}
-                  className="w-full py-3 sm:py-3.5 bg-[#FFD700] hover:bg-[#ffea00] text-black font-black text-xs rounded-xl shadow-[4px_4px_0_0_#B8860B] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 border-3 border-black uppercase italic"
+                  className="w-full py-3 sm:py-3.5 bg-[#FFD700] hover:bg-[#ffea00] text-black font-black text-xs rounded-xl shadow-[4px_4px_0_0_#B8860B] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 border-3 border-black uppercase italic whitespace-nowrap"
                 >
                   <Play size={16} className="fill-black" /> RESUME GAME
                 </button>
 
-                {isMobileOrTablet && (
+                {showMobileControls && (
                   <button
                     onClick={handleToggleOrientation}
-                    className="w-full py-2.5 bg-[#24243e] hover:bg-[#302b63] text-[#00FFD1] font-black text-xs rounded-xl border-3 border-white shadow-[3px_3px_0_0_#000] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 uppercase"
+                    className="w-full py-2.5 bg-[#24243e] hover:bg-[#302b63] text-[#00FFD1] font-black text-xs rounded-xl border-3 border-white shadow-[3px_3px_0_0_#000] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 uppercase whitespace-nowrap"
                   >
                     <RotateCw size={14} /> SWITCH ORIENTATION ({effectiveIsLandscape ? 'LANDSCAPE' : 'PORTRAIT'})
                   </button>
@@ -849,17 +786,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </div>
         )}
 
-        {/* ----------------------------------------------------
-            TRANSPARENT ON-SCREEN TOUCH CONTROLS (Mobile & Tablet)
-            Frosted glass translucent D-Pad on left, ABXY diamond on right.
-            Directly overlaid on top of the widescreen game canvas!
-            ---------------------------------------------------- */}
-        {isMobileOrTablet && !(isPortraitHandheld && settings.mobileControlMode === 'handheld') && (
+        {/* Translucent On-Screen Touch Controls (STRICTLY Mobile & Tablet Only) */}
+        {showMobileControls && !(isPortraitHandheld && settings.mobileControlMode === 'handheld') && (
           <NintendoController
             engineRef={engineRef}
             skin={settings.handheldSkin || 'vibrant'}
             layout={settings.mobileControlMode === 'handheld' ? 'landscape_wings' : 'compact_overlay'}
-            deviceType={deviceType}
+            deviceType={deviceType === 'tablet' ? 'tablet' : 'mobile'}
             isVirtualLandscape={needsVirtualLandscape}
             onTogglePause={handleTogglePause}
             onRestart={handleRestartStage}
@@ -869,15 +802,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         )}
       </div>
 
-      {/* ----------------------------------------------------
-          PORTRAIT GAME BOY CONSOLE BODY (When player explicitly selects handheld mode)
-          ---------------------------------------------------- */}
-      {isMobileOrTablet && isPortraitHandheld && settings.mobileControlMode === 'handheld' && (
+      {/* Portrait Console Controls (Mobile & Tablet Only in Handheld Mode) */}
+      {showMobileControls && isPortraitHandheld && settings.mobileControlMode === 'handheld' && (
         <NintendoController
           engineRef={engineRef}
           skin={settings.handheldSkin || 'vibrant'}
           layout="portrait_console"
-          deviceType={deviceType}
+          deviceType={deviceType === 'tablet' ? 'tablet' : 'mobile'}
           isVirtualLandscape={false}
           onTogglePause={handleTogglePause}
           onRestart={handleRestartStage}
@@ -886,35 +817,37 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         />
       )}
 
-      {/* ----------------------------------------------------
-          PC KEYBOARD HELPER BAR (Clean indicator for PC players)
-          Disappears on mobile/tablets
-          ---------------------------------------------------- */}
-      {!isMobileOrTablet && (
-        <div className="w-full max-w-5xl px-4 py-2 mt-2 hidden md:flex items-center justify-between pointer-events-auto">
-          <div className="flex items-center gap-5 text-xs text-[#8E9299] font-mono bg-[#1a1a2e]/80 backdrop-blur-md px-5 py-2 rounded-2xl border-2 border-white/30 shadow-[4px_4px_0_0_#000] mx-auto">
-            <div className="flex items-center gap-1.5 font-bold">
-              <kbd className="px-2 py-0.5 bg-[#FFD700] text-black rounded font-black border border-black shadow-[1px_1px_0_0_#000]">WASD / ARROWS</kbd>
+      {/* Laptop & Desktop PC Keyboard Helper Bar (Strictly Desktop Only) */}
+      {!showMobileControls && (
+        <div className="w-full max-w-5xl px-4 py-2 mt-2 hidden md:flex items-center justify-center pointer-events-auto">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-[#8E9299] font-mono bg-[#1a1a2e]/85 backdrop-blur-md px-5 py-2 rounded-2xl border-2 border-white/25 shadow-[4px_4px_0_0_#000]">
+            <div className="flex items-center gap-1.5 font-bold whitespace-nowrap">
+              <kbd className="px-2 py-0.5 bg-[#FFD700] text-black rounded font-black border border-black">WASD / ARROWS</kbd>
               <span className="text-white text-[11px]">MOVE</span>
             </div>
-            <div className="flex items-center gap-1.5 font-bold">
-              <kbd className="px-2 py-0.5 bg-[#FFD700] text-black rounded font-black border border-black shadow-[1px_1px_0_0_#000]">SPACE</kbd>
+            <div className="flex items-center gap-1.5 font-bold whitespace-nowrap">
+              <kbd className="px-2 py-0.5 bg-[#FFD700] text-black rounded font-black border border-black">SPACE</kbd>
               <span className="text-white text-[11px]">JUMP</span>
             </div>
-            <div className="flex items-center gap-1.5 font-bold">
-              <kbd className="px-2 py-0.5 bg-[#FF416C] text-white rounded font-black border border-black shadow-[1px_1px_0_0_#000]">X</kbd>
+            <div className="flex items-center gap-1.5 font-bold whitespace-nowrap">
+              <kbd className="px-2 py-0.5 bg-[#FF416C] text-white rounded font-black border border-black">X</kbd>
               <span className="text-white text-[11px]">SLASH</span>
             </div>
-            <div className="flex items-center gap-1.5 font-bold">
-              <kbd className="px-2 py-0.5 bg-[#00B4DB] text-black rounded font-black border border-black shadow-[1px_1px_0_0_#000]">C</kbd>
+            <div className="flex items-center gap-1.5 font-bold whitespace-nowrap">
+              <kbd className="px-2 py-0.5 bg-[#00B4DB] text-black rounded font-black border border-black">C</kbd>
               <span className="text-white text-[11px]">BOOST</span>
             </div>
-            <div className="flex items-center gap-1.5 font-bold">
-              <kbd className="px-2 py-0.5 bg-[#00FFD1] text-black rounded font-black border border-black shadow-[1px_1px_0_0_#000]">R</kbd>
+            <div className="flex items-center gap-1.5 font-bold whitespace-nowrap">
+              <kbd className="px-2 py-0.5 bg-[#302b63] text-white rounded font-black border border-white/40">S + SPACE</kbd>
+              <span className="text-white text-[11px]">DROP</span>
+            </div>
+            <div className="flex items-center gap-1.5 font-bold whitespace-nowrap">
+              <kbd className="px-2 py-0.5 bg-[#00FFD1] text-black rounded font-black border border-black">R</kbd>
               <span className="text-white text-[11px]">RESTART</span>
             </div>
-            <div className="flex items-center gap-1.5 font-bold border-l border-white/20 pl-4">
-              <span className="text-[#FFD700] font-pixel text-[9px]">{diffConfig.badge}</span>
+            <div className="flex items-center gap-1.5 font-bold whitespace-nowrap">
+              <kbd className="px-2 py-0.5 bg-white/15 text-white rounded font-black border border-white/30">ESC</kbd>
+              <span className="text-white text-[11px]">PAUSE</span>
             </div>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Smartphone, RotateCw, Maximize2, X } from 'lucide-react';
+import { isMobileOrTabletDevice } from '../utils/device';
 
 interface OrientationPromptProps {
   onDismiss?: () => void;
@@ -31,14 +32,7 @@ export const OrientationPrompt: React.FC<OrientationPromptProps> = ({
 
   useEffect(() => {
     const checkOrientation = () => {
-      const ua = navigator.userAgent || '';
-      const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Tablet|Mobi/i.test(ua);
-      const isDesktopPointer = window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches;
-
-      // Only mobile devices or tablets should see the orientation prompt
-      const isMobileDevice = isMobileUA || (!isDesktopPointer && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
-
-      // Check if width is narrower than height on mobile / small screens
+      const isMobileDevice = isMobileOrTabletDevice();
       const isNarrowPortrait = window.innerWidth < window.innerHeight && window.innerWidth < 850;
       setIsPortrait(isMobileDevice && isNarrowPortrait);
     };
@@ -99,12 +93,12 @@ export const OrientationPrompt: React.FC<OrientationPromptProps> = ({
           <X size={16} />
         </button>
 
-        {/* Animated Phone Rotate Icon */}
+        {/* Phone Rotate Icon */}
         <div className="relative w-20 h-20 flex items-center justify-center">
-          <div className="w-16 h-16 rounded-2xl bg-[#24243e] border-3 border-[#00FFD1] flex items-center justify-center shadow-[4px_4px_0_0_#000] animate-bounce">
+          <div className="w-16 h-16 rounded-2xl bg-[#24243e] border-2 border-[#00FFD1] flex items-center justify-center shadow-[4px_4px_0_0_#000]">
             <Smartphone size={32} className="text-[#00FFD1] rotate-90" />
           </div>
-          <div className="absolute -top-1 -right-1 bg-[#FFD700] text-black p-1.5 rounded-full border-2 border-black animate-spin">
+          <div className="absolute -top-1 -right-1 bg-[#FFD700] text-black p-1.5 rounded-full border-2 border-black">
             <RotateCw size={14} className="stroke-[3]" />
           </div>
         </div>

@@ -56,7 +56,7 @@ export function resolveTileCollisions(
   for (let ty = minTileY; ty <= maxTileY; ty++) {
     for (let tx = minTileX; tx <= maxTileX; tx++) {
       const tile = tiles[ty][tx];
-      if (tile === 'solid' || tile === 'breakable' || tile === 'ice') {
+      if (tile === 'solid' || tile === 'breakable' || tile === 'ice' || tile === 'door' || tile === 'door_body') {
         if (vx > 0) {
           x = tx * tileSize - w;
           vx = 0;
@@ -82,7 +82,7 @@ export function resolveTileCollisions(
     for (let tx = minTileX; tx <= maxTileX; tx++) {
       const tile = tiles[ty][tx];
 
-      if (tile === 'solid' || tile === 'breakable' || tile === 'ice') {
+      if (tile === 'solid' || tile === 'breakable' || tile === 'ice' || tile === 'door' || tile === 'door_body') {
         if (vy > 0) {
           y = ty * tileSize - h;
           vy = 0;
@@ -97,19 +97,19 @@ export function resolveTileCollisions(
         // One-way platform only collides when falling from above and previously above the top edge
         const platTop = ty * tileSize;
         const prevBottom = entity.y + h;
-        if (vy >= 0 && prevBottom <= platTop + 4 && y + h >= platTop) {
+        if (vy >= 0 && prevBottom <= platTop + 5 && y + h >= platTop) {
           y = platTop - h;
           vy = 0;
           isGrounded = true;
         }
       } else if (tile.startsWith('spike') || tile === 'lava') {
-        // Check inner hitbox for hazard
-        const hazardRect = { x: tx * tileSize + 2, y: ty * tileSize + 2, w: tileSize - 4, h: tileSize - 4 };
+        // Forgiving inner hitbox for fair retro platforming
+        const hazardRect = { x: tx * tileSize + 3, y: ty * tileSize + 4, w: tileSize - 6, h: tileSize - 5 };
         if (checkAABB({ x, y, w, h }, hazardRect)) {
           hitHazard = true;
         }
       } else if (tile === 'spring') {
-        const springRect = { x: tx * tileSize, y: ty * tileSize + 4, w: tileSize, h: tileSize - 4 };
+        const springRect = { x: tx * tileSize + 1, y: ty * tileSize + 4, w: tileSize - 2, h: tileSize - 4 };
         if (checkAABB({ x, y, w, h }, springRect) && vy >= 0) {
           hitSpring = true;
         }

@@ -397,6 +397,7 @@ export type TileType =
   | 'heart'
   | 'key'
   | 'door'
+  | 'door_body'
   | 'checkpoint'
   | 'exit'
   | 'moving_plat_h'
@@ -452,6 +453,9 @@ export interface PlayerState {
   heroClass: HeroClassType;
   mana: number;
   maxMana: number;
+  comboCount?: number;
+  comboTimer?: number;
+  isBashActive?: boolean;
 }
 
 export type EnemyType = 'slime' | 'fire_slime' | 'skeleton' | 'bat' | 'goblin' | 'boss_titan';
@@ -471,14 +475,18 @@ export interface Enemy {
   state: 'patrol' | 'alert' | 'attack' | 'hurt' | 'jump' | 'charge' | 'cast';
   stateTimer: number;
   startX: number;
+  baseY?: number;
   patrolRange: number;
   animFrame: number;
   animTimer: number;
   isGrounded: boolean;
   invulnerableTimer: number;
+  stunTimer?: number;
+  hopTimer?: number;
   isBoss?: boolean;
   bossPhase?: number;
   attackCooldown?: number;
+  attackPattern?: number;
 }
 
 export interface MovingPlatform {
@@ -487,6 +495,8 @@ export interface MovingPlatform {
   y: number;
   w: number;
   h: number;
+  dx?: number;
+  dy?: number;
   type: 'horizontal' | 'vertical' | 'falling';
   startX: number;
   startY: number;
@@ -536,7 +546,10 @@ export interface Projectile {
   damage: number;
   life: number;
   maxLife: number;
-  type: 'fireball' | 'arrow' | 'bomb' | 'slash' | 'laser' | 'rock';
+  type: 'fireball' | 'arrow' | 'bomb' | 'slash' | 'laser' | 'rock' | 'armor';
+  homing?: boolean;
+  homingStrength?: number;
+  splitOnHit?: boolean;
 }
 
 export interface Particle {

@@ -179,14 +179,14 @@ export const WorldSelectModal: React.FC<WorldSelectModalProps> = ({
             </h2>
           </div>
 
-          {/* Quick Metrics Pill & Close */}
+          {/* Quick Metrics & Close */}
           <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto justify-between sm:justify-end">
-            <div className="flex items-center gap-2.5 bg-[#1e1b38] px-3 py-1.5 rounded-xl border border-white/20 text-xs font-mono">
-              <span className="text-[#00FFD1] font-bold flex items-center gap-1">
+            <div className="flex items-center gap-2.5 bg-[#1e1b38] px-3 py-1.5 rounded-xl border border-white/20 text-xs font-mono tabular-nums">
+              <span className="text-[#00FFD1] font-bold flex items-center gap-1 whitespace-nowrap">
                 <CheckCircle2 size={13} /> {totalCompleted}/1,000
               </span>
-              <span className="text-white/30">•</span>
-              <span className="text-[#FFD700] font-bold flex items-center gap-1">
+              <span className="text-white/30" aria-hidden="true">·</span>
+              <span className="text-[#FFD700] font-bold flex items-center gap-1 whitespace-nowrap">
                 <Star size={13} className="fill-[#FFD700]" /> {totalStars}
               </span>
             </div>
@@ -194,7 +194,7 @@ export const WorldSelectModal: React.FC<WorldSelectModalProps> = ({
             {/* Quick Continue Button */}
             <button
               onClick={handleContinueHighest}
-              className="px-3.5 py-1.5 bg-[#FFD700] hover:bg-[#ffea00] text-black font-black text-xs rounded-xl border-2 border-black shadow-[2px_2px_0_0_#B8860B] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center gap-1.5 uppercase italic shrink-0"
+              className="min-h-[38px] px-3.5 py-1.5 bg-[#FFD700] hover:bg-[#ffea00] text-black font-black text-xs rounded-xl border-2 border-black shadow-[2px_2px_0_0_#B8860B] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center gap-1.5 uppercase italic shrink-0 whitespace-nowrap tabular-nums"
               title={`Play highest unlocked level: Level ${highestLevel}`}
             >
               <span>RESUME LVL {highestLevel}</span>
@@ -203,7 +203,7 @@ export const WorldSelectModal: React.FC<WorldSelectModalProps> = ({
 
             <button
               onClick={onClose}
-              className="px-3.5 py-1.5 bg-[#24243e] hover:bg-[#302b63] border-2 border-white/60 text-white rounded-xl text-xs font-black shadow-[2px_2px_0_0_#000] active:translate-x-0.5 active:translate-y-0.5 uppercase transition-all"
+              className="min-h-[38px] px-3.5 py-1.5 bg-[#24243e] hover:bg-[#302b63] border-2 border-white/60 text-white rounded-xl text-xs font-black shadow-[2px_2px_0_0_#000] active:translate-x-0.5 active:translate-y-0.5 uppercase transition-all whitespace-nowrap"
             >
               CLOSE
             </button>
@@ -503,9 +503,9 @@ export const WorldSelectModal: React.FC<WorldSelectModalProps> = ({
                   {/* Left: Level Identifier Badge & Name */}
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center font-black border-2 border-black shrink-0 shadow-[2px_2px_0_0_#000] ${
+                      className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center font-black border-2 border-black shrink-0 shadow-[2px_2px_0_0_#000] tabular-nums ${
                         isBoss
-                          ? 'bg-[#FF416C] text-white animate-pulse'
+                          ? 'bg-[#FF416C] text-white'
                           : isUnlocked
                           ? 'bg-[#00FFD1] text-black'
                           : 'bg-white/10 text-white/40'
@@ -527,15 +527,15 @@ export const WorldSelectModal: React.FC<WorldSelectModalProps> = ({
                           {lvl.name}
                         </h4>
                         {isBoss && (
-                          <span className="px-1.5 py-0.5 bg-[#FF416C] text-white text-[7.5px] font-pixel font-bold rounded border border-black shadow-sm uppercase">
+                          <span className="px-1.5 py-0.5 bg-[#FF416C] text-white text-[7.5px] font-pixel font-bold rounded border border-black shadow-sm uppercase whitespace-nowrap">
                             TITAN
                           </span>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 text-[10px] text-[#8E9299] font-mono mt-0.5">
+                      <div className="flex items-center gap-2 text-[10px] text-[#8E9299] font-mono mt-0.5 tabular-nums">
                         <span>Par: {lvl.targetTime}s</span>
-                        <span>•</span>
+                        <span aria-hidden="true">·</span>
                         <span className="capitalize" style={{ color: currentWorld.color }}>
                           {lvl.biome}
                         </span>
@@ -561,7 +561,7 @@ export const WorldSelectModal: React.FC<WorldSelectModalProps> = ({
                           ))}
                         </div>
                         {stats.bestTime !== null && (
-                          <span className="text-[10px] text-[#00FFD1] font-mono font-bold flex items-center gap-0.5">
+                          <span className="text-[10px] text-[#00FFD1] font-mono font-bold flex items-center gap-0.5 tabular-nums">
                             <Clock size={10} /> {stats.bestTime.toFixed(1)}s
                           </span>
                         )}
@@ -570,7 +570,7 @@ export const WorldSelectModal: React.FC<WorldSelectModalProps> = ({
 
                     <button
                       disabled={!isUnlocked && !freePlayUnlocked}
-                      className={`px-3 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1 uppercase transition-all border-2 ${
+                      className={`px-3 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1 uppercase transition-all border-2 whitespace-nowrap ${
                         isUnlocked
                           ? isBoss
                             ? 'bg-[#FF416C] hover:bg-[#ff577f] text-white border-black shadow-[2px_2px_0_0_#000]'
@@ -588,9 +588,7 @@ export const WorldSelectModal: React.FC<WorldSelectModalProps> = ({
           </div>
         </div>
 
-        {/* ----------------------------------------------------
-            6. BOTTOM FAST SCRUBBER FOR 100 WORLDS
-            ---------------------------------------------------- */}
+        {/* BOTTOM FAST SCRUBBER FOR 100 WORLDS */}
         <div className="bg-[#1e1b38] p-2.5 rounded-2xl border border-white/20 flex items-center gap-3 text-xs font-mono shrink-0">
           <span className="text-[9px] font-pixel text-[#8E9299] shrink-0">WORLD SCRUBBER</span>
           <input
@@ -601,7 +599,7 @@ export const WorldSelectModal: React.FC<WorldSelectModalProps> = ({
             onChange={(e) => setCurrentWorldIndex(parseInt(e.target.value, 10))}
             className="flex-1 accent-[#00FFD1] cursor-pointer"
           />
-          <span className="text-[#00FFD1] font-bold shrink-0">
+          <span className="text-[#00FFD1] font-bold shrink-0 tabular-nums whitespace-nowrap">
             W-{currentWorldIndex} ({currentWorld.startLevel}–{currentWorld.endLevel})
           </span>
         </div>

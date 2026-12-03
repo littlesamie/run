@@ -5,21 +5,9 @@ import {
   Sparkles,
   Trophy,
   Settings,
-  Shield,
-  Zap,
-  Sword,
-  Heart,
-  Volume2,
-  VolumeX,
-  Tv,
   Gamepad2,
-  ChevronRight,
   Flame,
-  ArrowUp,
-  RotateCcw,
   Smartphone,
-  RotateCw,
-  Palette,
 } from 'lucide-react';
 import { GameCanvas } from './components/GameCanvas';
 import { HeroSelectModal } from './components/HeroSelectModal';
@@ -47,6 +35,7 @@ import {
   isSkinUnlocked,
 } from './types';
 import { soundManager } from './audio/SoundManager';
+import { isMobileOrTabletDevice } from './utils/device';
 
 const INITIAL_ACHIEVEMENTS: Achievement[] = [
   { id: 'first_step', name: 'First Steps', description: 'Complete your first campaign realm.', icon: '👟', unlocked: false },
@@ -80,23 +69,21 @@ export default function App() {
     targetTime: number;
   } | null>(null);
 
+  const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => isMobileOrTabletDevice());
+
+  useEffect(() => {
+    const syncDevice = () => setIsTouchDevice(isMobileOrTabletDevice());
+    window.addEventListener('resize', syncDevice);
+    window.addEventListener('orientationchange', syncDevice);
+    return () => {
+      window.removeEventListener('resize', syncDevice);
+      window.removeEventListener('orientationchange', syncDevice);
+    };
+  }, []);
+
   // Settings
   const [settings, setSettings] = useState<GameSettings>(() => {
-    // Check if device is an actual mobile phone or tablet vs laptop / desktop PC
-    const checkIsMobileOrTabletDevice = () => {
-      if (typeof window === 'undefined') return false;
-      const ua = navigator.userAgent || '';
-      const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Tablet|Mobi|Silk/i.test(ua);
-      const isIPad = (navigator.platform === 'MacIntel' || /Macintosh/i.test(ua)) && (navigator.maxTouchPoints && navigator.maxTouchPoints > 1);
-      const isAndroidTablet = /Android/i.test(ua) && !/Mobile/i.test(ua);
-      const isCoarse = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
-      const isFine = window.matchMedia?.('(pointer: fine)')?.matches ?? false;
-
-      // Mobile or tablet if mobile UA, iPad, Android tablet, or coarse touch without mouse
-      return isMobileUA || isIPad || isAndroidTablet || (isCoarse && !isFine);
-    };
-
-    const isMobileOrTablet = checkIsMobileOrTabletDevice();
+    const mobileOrTablet = isMobileOrTabletDevice();
 
     const defaultSettings: GameSettings = {
       soundEnabled: true,
@@ -106,7 +93,7 @@ export default function App() {
       crtFilter: true,
       colorPalette: 'default',
       showFps: false,
-      showTouchControls: isMobileOrTablet, // FALSE on laptop/desktop, TRUE on mobile/tablet!
+      showTouchControls: mobileOrTablet,
       screenShake: true,
       difficulty: 'normal',
       handheldSkin: 'vibrant',
@@ -122,11 +109,8 @@ export default function App() {
         return {
           ...defaultSettings,
           ...parsed,
-          // Respect explicit setting if saved, otherwise default by device type
-          showTouchControls:
-            parsed.showTouchControls !== undefined
-              ? parsed.showTouchControls
-              : isMobileOrTablet,
+          // Always enforce device separation: on-screen controls on mobile/tablet only
+          showTouchControls: mobileOrTablet,
           mobileControlMode: parsed.mobileControlMode || 'overlay',
         };
       }
@@ -240,9 +224,13 @@ export default function App() {
     unlockAchievement('first_step');
     if (stars === 3) unlockAchievement('flawless');
     if (time <= adjustedTarget) unlockAchievement('speed_demon');
-    if (currentLevel.id === 'w3_s2' || currentLevel.id === 'w3_s1') unlockAchievement('boss_slayer');
-    if (currentLevel.id === 'w4_s2') unlockAchievement('overlord_slayer');
-    if (settings.difficulty === 'hard' || settings.difficulty === 'nightmare') {
+    if (currentLevel.isBossStage || currentLevel.id === 'w3_s2' || currentLevel.id === 'w3_s1') {
+      unlockAchievement('boss_slayer');
+    }
+    if (currentLevel.id === 'w4_s2' || (currentLevel.isBossStage && (currentLevel.levelNumber || 0) >= 8)) {
+      unlockAchievement('overlord_slayer');
+    }
+    if (['hard', 'expert', 'nightmare', 'inferno'].includes(settings.difficulty)) {
       unlockAchievement('hardcore_champ');
     }
     if (coins >= 50) unlockAchievement('coin_hoarder');
@@ -300,56 +288,59 @@ export default function App() {
           <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-80 h-80 bg-[#4A00E0] rounded-full blur-[140px] opacity-20 pointer-events-none" />
           {settings.crtFilter && <div className="absolute inset-0 crt-overlay crt-flicker pointer-events-none z-10" />}
 
-          {/* TOP BAR / GOLD MARQUEE & NEO-ARCADE BUTTONS */}
-          <div className="w-full max-w-5xl flex items-center justify-between z-20">
+          {/* TOP BAR */}
+          <div className="w-full max-w-5xl flex items-center justify-between gap-4 z-20">
             <div className="flex items-center gap-2 sm:gap-3">
-              <div className="bg-[#1a1a2e] rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 border-2 sm:border-3 border-white flex items-center gap-2 shadow-[4px_4px_0_0_#000]">
-                <div className="w-2.5 h-2.5 rounded-full bg-[#00FFD1] animate-ping" />
-                <span className="font-pixel text-[10px] sm:text-xs text-[#FFD700] tracking-wider font-bold">
-                  ARCADE_SYS // NINTENDO
+              <div className="bg-[#1a1a2e] rounded-xl px-3 py-2 sm:px-4 border-2 sm:border-3 border-white flex items-center gap-2 shadow-[4px_4px_0_0_#000] shrink-0">
+                <span className="font-pixel text-[10px] sm:text-xs text-[#FFD700] tracking-wider font-bold whitespace-nowrap">
+                  PIXEL QUEST
                 </span>
               </div>
 
-              {/* Quick Orientation Mode Pill on Mobile */}
-              <button
-                onClick={() => {
-                  soundManager.playCoin();
-                  const next = settings.forceOrientation === 'portrait' ? 'landscape' : 'portrait';
-                  handleUpdateSettings({ forceOrientation: next });
-                }}
-                className="px-2.5 py-1.5 sm:px-3 bg-[#1a1a2e] hover:bg-[#24243e] border-2 border-white/60 text-[#FFD700] rounded-xl active:translate-x-0.5 active:translate-y-0.5 transition-all shadow-[2px_2px_0_0_#000] flex items-center gap-1.5 font-pixel text-[8px] sm:text-[9px]"
-                title="Toggle Mobile Orientation Mode"
-              >
-                <Smartphone size={13} className={settings.forceOrientation === 'portrait' ? '' : 'rotate-90 text-[#00FFD1]'} />
-                <span className="hidden xs:inline uppercase">{settings.forceOrientation === 'portrait' ? 'PORTRAIT' : 'LANDSCAPE'}</span>
-              </button>
+              {/* Quick Orientation Mode Toggle (Mobile & Tablet Only) */}
+              {isTouchDevice && (
+                <button
+                  onClick={() => {
+                    soundManager.playCoin();
+                    const next = settings.forceOrientation === 'portrait' ? 'landscape' : 'portrait';
+                    handleUpdateSettings({ forceOrientation: next });
+                  }}
+                  className="min-h-[44px] px-3 py-1.5 bg-[#1a1a2e] hover:bg-[#24243e] border-2 border-white/60 text-[#FFD700] rounded-xl active:translate-x-0.5 active:translate-y-0.5 transition-all shadow-[2px_2px_0_0_#000] flex items-center gap-1.5 font-pixel text-[8px] sm:text-[9px] whitespace-nowrap"
+                  title="Toggle Mobile Orientation Mode"
+                >
+                  <Smartphone size={13} className={settings.forceOrientation === 'portrait' ? '' : 'rotate-90 text-[#00FFD1]'} />
+                  <span className="hidden xs:inline uppercase">{settings.forceOrientation === 'portrait' ? 'PORTRAIT' : 'LANDSCAPE'}</span>
+                </button>
+              )}
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-2.5">
+            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
               <button
                 onClick={() => setShowSkinsModal(true)}
-                className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-[#1a1a2e] hover:bg-[#24243e] border-2 sm:border-3 border-white text-[#00FFD1] rounded-xl active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_#000] transition-all shadow-[4px_4px_0_0_#000] flex items-center gap-1.5 font-pixel text-[9px] sm:text-[10px]"
+                className="min-h-[44px] px-3 sm:px-3.5 py-2 bg-[#1a1a2e] hover:bg-[#24243e] border-2 sm:border-3 border-white text-[#00FFD1] rounded-xl active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_#000] transition-all shadow-[4px_4px_0_0_#000] flex items-center gap-1.5 font-pixel text-[9px] sm:text-[10px] whitespace-nowrap tabular-nums"
                 title="Hardware Skins & Capabilities"
               >
-                <Gamepad2 size={14} className="text-[#00FFD1]" />
-                <span className="hidden sm:inline">SKINS ({unlockedSkinsCount}/5)</span>
+                <Gamepad2 size={14} className="text-[#00FFD1] shrink-0" />
+                <span className="hidden sm:inline">
+                  SKINS ({unlockedSkinsCount}/{Object.keys(SKIN_CONFIGS).length})
+                </span>
               </button>
 
               <button
                 onClick={() => setShowAchievementsModal(true)}
-                className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-[#1a1a2e] hover:bg-[#24243e] border-2 sm:border-3 border-white text-[#FFD700] rounded-xl active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_#000] transition-all shadow-[4px_4px_0_0_#000] flex items-center gap-1.5 font-pixel text-[9px] sm:text-[10px]"
+                className="min-h-[44px] px-3 sm:px-3.5 py-2 bg-[#1a1a2e] hover:bg-[#24243e] border-2 sm:border-3 border-white text-[#FFD700] rounded-xl active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_#000] transition-all shadow-[4px_4px_0_0_#000] flex items-center gap-1.5 font-pixel text-[9px] sm:text-[10px] whitespace-nowrap"
                 title="Achievements"
               >
-                <Trophy size={14} className="text-[#FFD700]" />
+                <Trophy size={14} className="text-[#FFD700] shrink-0" />
                 <span className="hidden sm:inline">TROPHIES</span>
               </button>
 
               <button
                 onClick={() => setShowSettingsModal(true)}
-                className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-[#1a1a2e] hover:bg-[#24243e] border-2 sm:border-3 border-white text-white rounded-xl active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_#000] transition-all shadow-[4px_4px_0_0_#000] flex items-center gap-1.5 font-pixel text-[9px] sm:text-[10px]"
+                className="min-h-[44px] px-3 sm:px-3.5 py-2 bg-[#1a1a2e] hover:bg-[#24243e] border-2 sm:border-3 border-white text-white rounded-xl active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_#000] transition-all shadow-[4px_4px_0_0_#000] flex items-center gap-1.5 font-pixel text-[9px] sm:text-[10px] whitespace-nowrap"
                 title="Settings"
               >
-                <Settings size={14} className="text-[#00FFD1]" />
+                <Settings size={14} className="text-[#00FFD1] shrink-0" />
                 <span className="hidden sm:inline">CONFIG</span>
               </button>
             </div>
@@ -357,22 +348,19 @@ export default function App() {
 
           {/* HERO LOGO & TITLE SECTION */}
           <div className="flex flex-col items-center text-center space-y-3.5 my-auto z-20 max-w-2xl px-2 w-full">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-[#1a1a2e] border-2 border-[#00FFD1] rounded-full text-xs font-pixel text-[#00FFD1] shadow-[0_0_20px_rgba(0,255,209,0.3)]">
-              <Sparkles size={13} className="text-[#FFD700] animate-spin" />
-              <span className="tracking-widest uppercase text-[9px] sm:text-[10px]">
-                NINTENDO HANDHELD & RETRO PLATFORMER
-              </span>
-            </div>
+            <span className="text-[11px] font-pixel text-[#00FFD1] tracking-widest uppercase">
+              16-Bit Action Platformer · 1,000 Realms
+            </span>
 
             <div className="relative">
-              <h1 className="text-4xl sm:text-6xl font-black italic tracking-tighter text-white uppercase drop-shadow-[0_8px_16px_rgba(255,65,108,0.5)]">
-                PIXEL <span className="text-[#FFD700] drop-shadow-[0_8px_20px_rgba(255,215,0,0.6)]">QUEST</span>
+              <h1 className="text-4xl sm:text-6xl font-black italic tracking-tighter text-white uppercase drop-shadow-[0_8px_16px_rgba(255,65,108,0.45)] text-balance">
+                PIXEL <span className="text-[#FFD700]">QUEST</span>
               </h1>
-              <div className="h-2 w-36 mx-auto mt-1 bg-gradient-to-r from-[#FF416C] via-[#FFD700] to-[#00FFD1] rounded-full shadow-[0_0_12px_#FFD700]" />
+              <div className="h-1.5 w-36 mx-auto mt-1.5 bg-gradient-to-r from-[#FF416C] via-[#FFD700] to-[#00FFD1] rounded-full" />
             </div>
 
             <p className="text-xs sm:text-sm text-[#8E9299] max-w-lg leading-relaxed font-mono font-medium">
-              1,000 campaign realms across 100 worlds, 8 difficulty tiers, authentic Nintendo D-pad & ABXY controls, translucent hardware skins with capabilities!
+              Master 3 hero classes across 100 worlds, deflect boss projectiles, shatter secret blocks, and unlock hardware perks.
             </p>
 
             {/* DIFFICULTY SELECTOR PILL ROW */}
@@ -494,7 +482,7 @@ export default function App() {
             </div>
 
             {/* MAIN MENU BUTTONS */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-md pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-md pt-1">
               {highestLevelReached > 1 ? (
                 <>
                   <button
@@ -502,18 +490,18 @@ export default function App() {
                       soundManager.playVictory();
                       handleStartGame(getLevelByNumber(highestLevelReached));
                     }}
-                    className="col-span-1 sm:col-span-2 py-3 bg-[#FFD700] hover:bg-[#ffea00] text-black font-black tracking-wider text-sm rounded-2xl shadow-[5px_5px_0_0_#B8860B] active:translate-x-1 active:translate-y-1 active:shadow-[1px_1px_0_0_#B8860B] transition-all flex items-center justify-center gap-2 border-4 border-black uppercase italic"
+                    className="col-span-1 sm:col-span-2 min-h-[48px] py-3 bg-[#FFD700] hover:bg-[#ffea00] text-black font-black tracking-wider text-sm rounded-2xl shadow-[5px_5px_0_0_#B8860B] active:translate-x-1 active:translate-y-1 active:shadow-[1px_1px_0_0_#B8860B] transition-all flex items-center justify-center gap-2 border-4 border-black uppercase italic tabular-nums whitespace-nowrap"
                   >
-                    <Play size={18} className="fill-black" /> RESUME LEVEL {highestLevelReached}
+                    <Play size={18} className="fill-black shrink-0" /> RESUME LEVEL {highestLevelReached}
                   </button>
                   <button
                     onClick={() => {
                       soundManager.playCheckpoint();
                       setShowWorldModal(true);
                     }}
-                    className="py-2.5 bg-[#1a1a2e] hover:bg-[#4A00E0] text-white font-black text-xs rounded-xl border-3 border-white shadow-[3px_3px_0_0_#000] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 uppercase tracking-wide"
+                    className="min-h-[44px] py-2.5 bg-[#1a1a2e] hover:bg-[#4A00E0] text-white font-black text-xs rounded-xl border-3 border-white shadow-[3px_3px_0_0_#000] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 uppercase tracking-wide whitespace-nowrap"
                   >
-                    <Layers size={15} className="text-[#00FFD1]" /> 1,000 REALMS MAP
+                    <Layers size={15} className="text-[#00FFD1] shrink-0" /> 1,000 REALMS MAP
                   </button>
                 </>
               ) : (
@@ -522,9 +510,9 @@ export default function App() {
                     soundManager.playVictory();
                     handleStartGame(getLevelByNumber(1));
                   }}
-                  className="col-span-1 sm:col-span-2 py-3 bg-[#FFD700] hover:bg-[#ffea00] text-black font-black tracking-wider text-sm rounded-2xl shadow-[5px_5px_0_0_#B8860B] active:translate-x-1 active:translate-y-1 active:shadow-[1px_1px_0_0_#B8860B] transition-all flex items-center justify-center gap-3 border-4 border-black uppercase italic"
+                  className="col-span-1 sm:col-span-2 min-h-[48px] py-3 bg-[#FFD700] hover:bg-[#ffea00] text-black font-black tracking-wider text-sm rounded-2xl shadow-[5px_5px_0_0_#B8860B] active:translate-x-1 active:translate-y-1 active:shadow-[1px_1px_0_0_#B8860B] transition-all flex items-center justify-center gap-3 border-4 border-black uppercase italic whitespace-nowrap"
                 >
-                  <Play size={18} className="fill-black" /> START CAMPAIGN (1,000 REALMS)
+                  <Play size={18} className="fill-black shrink-0" /> START CAMPAIGN (1,000 REALMS)
                 </button>
               )}
 
@@ -534,9 +522,9 @@ export default function App() {
                     soundManager.playCheckpoint();
                     setShowWorldModal(true);
                   }}
-                  className="py-2.5 bg-[#1a1a2e] hover:bg-[#4A00E0] text-white font-black text-xs rounded-xl border-3 border-white shadow-[3px_3px_0_0_#000] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 uppercase tracking-wide"
+                  className="min-h-[44px] py-2.5 bg-[#1a1a2e] hover:bg-[#4A00E0] text-white font-black text-xs rounded-xl border-3 border-white shadow-[3px_3px_0_0_#000] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 uppercase tracking-wide whitespace-nowrap"
                 >
-                  <Layers size={15} className="text-[#00FFD1]" /> 1,000 REALMS MAP
+                  <Layers size={15} className="text-[#00FFD1] shrink-0" /> 1,000 REALMS MAP
                 </button>
               )}
 
@@ -545,23 +533,23 @@ export default function App() {
                   soundManager.playCheckpoint();
                   setScreen('editor');
                 }}
-                className="py-2.5 bg-[#1a1a2e] hover:bg-[#FF416C] text-white font-black text-xs rounded-xl border-3 border-white shadow-[3px_3px_0_0_#000] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 uppercase tracking-wide"
+                className="min-h-[44px] py-2.5 bg-[#1a1a2e] hover:bg-[#FF416C] text-white font-black text-xs rounded-xl border-3 border-white shadow-[3px_3px_0_0_#000] active:translate-x-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 uppercase tracking-wide whitespace-nowrap"
               >
-                <Sparkles size={15} className="text-[#FFD700]" /> LEVEL BUILDER
+                <Sparkles size={15} className="text-[#FFD700] shrink-0" /> LEVEL BUILDER
               </button>
             </div>
           </div>
 
           {/* FOOTER CONTROLS HELPER */}
-          <div className="w-full max-w-5xl flex items-center justify-between text-[11px] text-[#8E9299] font-mono pt-3 border-t border-[#302b63]/60 z-20">
-            <span className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#00F260]" />
-              D-Pad / WASD to Move • A / Space to Jump • B / X to Attack • Skill Boost
+          <div className="w-full max-w-5xl flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#8E9299] font-mono pt-3 border-t border-[#302b63]/60 z-20">
+            <span>
+              {isTouchDevice
+                ? 'Touch D-Pad Move · A Jump · B Slash · X Boost'
+                : 'WASD / Arrows Move · Space Jump · X Slash · C Boost · R Restart'}
             </span>
             <div className="flex items-center gap-3">
-              <span className="hidden sm:inline font-bold text-[#FFD700]">NINTENDO JOYPAD 🎮</span>
-              <span className="font-bold text-[#00FFD1] uppercase">
-                SKIN: {activeSkinConf.name} ({activeSkinConf.capability.badge})
+              <span className="font-bold text-[#00FFD1] uppercase whitespace-nowrap">
+                {isTouchDevice ? 'Touch Controls Active' : 'Keyboard Input'} · {activeSkinConf.name}
               </span>
             </div>
           </div>

@@ -58,7 +58,11 @@ export function getDeviceType(): DeviceType {
  * Returns true ONLY if device is an actual Mobile Phone or Tablet.
  * Returns false on laptops, PCs, and workstations.
  */
-export function shouldShowOnScreenControls(): boolean {
+export function isMobileOrTabletDevice(): boolean {
   const type = getDeviceType();
   return type === 'mobile' || type === 'tablet';
+}
+
+export function shouldShowOnScreenControls(): boolean {
+  return isMobileOrTabletDevice();
 }

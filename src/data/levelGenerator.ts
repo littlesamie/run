@@ -235,24 +235,41 @@ export function getLevelByNumber(levelNumber: number): LevelData {
 
   if (isBossStage) {
     // ----------------------------------------------------
-    // BOSS ARENA LAYOUT (Every 10th level)
+    // VARIED BOSS ARENA LAYOUTS (Every 10th level)
     // ----------------------------------------------------
     const midX = Math.floor(width / 2);
+    const arenaVariant = worldIndex % 3;
 
-    // Lateral floating tiers
-    for (let x = 6; x <= 16; x++) tiles[15][x] = 'solid_top';
-    for (let x = width - 17; x <= width - 7; x++) tiles[15][x] = 'solid_top';
-
-    // High command platform
-    for (let x = midX - 8; x <= midX + 8; x++) tiles[10][x] = 'solid_top';
+    if (arenaVariant === 0) {
+      // Twin-Tower & High Command Deck
+      for (let x = 6; x <= 16; x++) tiles[15][x] = 'solid_top';
+      for (let x = width - 17; x <= width - 7; x++) tiles[15][x] = 'solid_top';
+      for (let x = midX - 8; x <= midX + 8; x++) tiles[10][x] = 'solid_top';
+    } else if (arenaVariant === 1) {
+      // Moving Platform Reactor Arena
+      tiles[15][7] = 'moving_plat_h';
+      tiles[15][8] = 'moving_plat_h';
+      tiles[15][9] = 'moving_plat_h';
+      tiles[15][width - 13] = 'moving_plat_h';
+      tiles[15][width - 12] = 'moving_plat_h';
+      tiles[15][width - 11] = 'moving_plat_h';
+      for (let x = midX - 7; x <= midX + 7; x++) tiles[11][x] = 'solid_top';
+    } else {
+      // Three-Tier Combat Spire
+      for (let x = 8; x <= 18; x++) tiles[16][x] = 'solid_top';
+      for (let x = width - 19; x <= width - 9; x++) tiles[16][x] = 'solid_top';
+      for (let x = 14; x <= 22; x++) tiles[11][x] = 'solid_top';
+      for (let x = width - 23; x <= width - 15; x++) tiles[11][x] = 'solid_top';
+      for (let x = midX - 5; x <= midX + 5; x++) tiles[8][x] = 'solid_top';
+    }
 
     // Spring boost pads on arena flanks
     tiles[19][5] = 'spring';
     tiles[19][width - 6] = 'spring';
 
     // Heart recovery items on high ledge
-    tiles[9][midX - 5] = 'heart';
-    tiles[9][midX + 5] = 'heart';
+    tiles[9][midX - 4] = 'heart';
+    tiles[9][midX + 4] = 'heart';
 
     // Side minion guards
     tiles[14][10] = rng() > 0.5 ? 'enemy_goblin' : 'enemy_skeleton';
@@ -266,128 +283,190 @@ export function getLevelByNumber(levelNumber: number): LevelData {
       tiles[6][x] = 'gem';
     }
 
-    targetTime = 70 + Math.min(50, Math.floor(num / 20));
+    targetTime = 65 + Math.min(45, Math.floor(num / 25));
     parScore = 7500 + num * 10;
   } else {
     // ----------------------------------------------------
-    // PROCEDURAL PLATFORMING STAGE LAYOUT
+    // PROCEDURAL PLATFORMING STAGE LAYOUT (7 ARCHETYPES)
     // ----------------------------------------------------
     let currentX = 6;
-
-    // Pit hazards and terrain variety based on biome
     const hazardType: TileType =
       world.biome === 'magma' ? 'lava' : world.biome === 'frost' ? 'ice' : 'spike_up';
 
-    while (currentX < width - 8) {
-      const segmentType = Math.floor(rng() * 6);
-      const segmentWidth = Math.min(width - 8 - currentX, Math.floor(rng() * 4) + 4);
+    while (currentX < width - 11) {
+      const segmentType = Math.floor(rng() * 7);
+      const segmentWidth = Math.min(width - 11 - currentX, Math.floor(rng() * 4) + 5);
 
-      if (segmentType === 0 && currentX < width - 14) {
-        // Pit Trap (Gap in floor)
-        const gapSize = Math.floor(rng() * 2) + 2; // 2 or 3 tiles gap (easily jumpable)
+      if (segmentType === 0 && currentX < width - 16) {
+        // Pit Trap with Moving Platform or Sky Bridge
+        const gapSize = Math.floor(rng() * 3) + 3; // 3 to 5 tiles
         for (let gx = currentX; gx < currentX + gapSize; gx++) {
           tiles[20][gx] = 'empty';
           tiles[21][gx] = 'empty';
           tiles[22][gx] = hazardType;
           tiles[23][gx] = 'solid';
         }
-        // Floating platform above the pit
-        const platY = 16;
-        for (let gx = currentX - 1; gx <= currentX + gapSize; gx++) {
-          tiles[platY][gx] = 'solid_top';
+        if (gapSize >= 4 && rng() > 0.35) {
+          // Moving platform across wide gap
+          tiles[17][currentX] = 'moving_plat_h';
+          tiles[17][currentX + 1] = 'moving_plat_h';
+          tiles[15][currentX + 2] = 'gem';
+        } else {
+          const platY = 16;
+          for (let gx = currentX - 1; gx <= currentX + gapSize; gx++) {
+            tiles[platY][gx] = 'solid_top';
+          }
+          tiles[platY - 1][currentX + 1] = 'coin';
         }
-        tiles[platY - 1][currentX + 1] = 'coin';
         currentX += gapSize + 2;
       } else if (segmentType === 1) {
-        // Stepped Hill / Elevated Plateau
+        // Stepped Hill / Elevated Terrace (bug-free coin + enemy placement)
         const hillHeight = Math.floor(rng() * 3) + 1; // 1 to 3 blocks up
         for (let hx = currentX; hx < currentX + segmentWidth; hx++) {
           for (let hy = 20 - hillHeight; hy <= 20; hy++) {
-            tiles[hy][hx] = 'solid';
+            tiles[hy][hx] = world.biome === 'frost' && hy === 20 - hillHeight && rng() > 0.5 ? 'ice' : 'solid';
           }
         }
-        // Place coin arc or gem
-        if (rng() > 0.4) {
-          tiles[20 - hillHeight - 1][currentX + 1] = 'coin';
-          tiles[20 - hillHeight - 2][currentX + 2] = 'coin';
-          tiles[20 - hillHeight - 1][currentX + 3] = 'coin';
+        const topY = 20 - hillHeight;
+        // Coin arc cleanly placed 2 tiles above hill surface
+        if (rng() > 0.35) {
+          tiles[topY - 2][currentX + 1] = 'coin';
+          tiles[topY - 3][currentX + 2] = 'coin';
+          tiles[topY - 2][currentX + 3] = 'coin';
         } else {
-          tiles[20 - hillHeight - 1][currentX + 2] = 'gem';
+          tiles[topY - 2][currentX + 2] = 'gem';
         }
 
-        // Place enemy on hill
+        // Enemy placed cleanly on topY - 1 without overwriting coins
         if (rng() > 0.3) {
           const enemyType: TileType =
             rng() > 0.6 ? 'enemy_skeleton' : rng() > 0.3 ? 'enemy_slime' : 'enemy_goblin';
-          tiles[20 - hillHeight - 1][currentX + 1] = enemyType;
+          tiles[topY - 1][currentX + Math.min(2, segmentWidth - 1)] = enemyType;
         }
-
         currentX += segmentWidth + 1;
       } else if (segmentType === 2) {
-        // High Floating Tier & Spring Pad
-        const platY = 13;
-        for (let px = currentX; px < currentX + segmentWidth; px++) {
+        // Vertical Spring / Moving Lift Sky-Tower
+        const platY = 12;
+        for (let px = currentX + 1; px < currentX + segmentWidth; px++) {
           tiles[platY][px] = 'solid_top';
         }
-        // Spring on floor to reach high platform
-        tiles[19][currentX] = 'spring';
+        if (rng() > 0.45) {
+          tiles[18][currentX] = 'moving_plat_v';
+          tiles[18][currentX + 1] = 'moving_plat_v';
+        } else {
+          tiles[19][currentX] = 'spring';
+        }
         tiles[platY - 1][currentX + 2] = 'gem';
         tiles[platY - 1][currentX + 3] = 'coin';
-
-        // Bat in the airspace
         if (rng() > 0.4) {
-          tiles[9][currentX + 2] = 'enemy_bat';
+          tiles[8][currentX + 2] = 'enemy_bat';
         }
-
         currentX += segmentWidth + 1;
       } else if (segmentType === 3) {
-        // Breakable blocks cache
-        for (let bx = currentX; bx < currentX + 3; bx++) {
-          tiles[17][bx] = 'breakable';
+        // Breakable Secret Vault Cache
+        for (let by = 16; by <= 19; by++) {
+          tiles[by][currentX] = 'breakable';
+          tiles[by][currentX + 3] = 'breakable';
         }
-        tiles[16][currentX + 1] = 'heart';
-        tiles[19][currentX + 1] = 'enemy_slime';
-        currentX += 4;
-      } else {
-        // Flat run with spikes or crystal trail
-        if (rng() > 0.5) {
+        for (let bx = currentX; bx <= currentX + 3; bx++) {
+          tiles[15][bx] = 'solid';
+        }
+        tiles[18][currentX + 1] = rng() > 0.5 ? 'heart' : 'gem';
+        tiles[18][currentX + 2] = 'coin';
+        tiles[14][currentX + 1] = 'enemy_slime';
+        currentX += 5;
+      } else if (segmentType === 4) {
+        // Dual-Route High/Low Split
+        for (let rx = currentX; rx < currentX + segmentWidth; rx++) {
+          tiles[14][rx] = 'solid_top';
+          if (rx % 2 === 0) tiles[13][rx] = 'coin';
+        }
+        tiles[13][currentX + Math.floor(segmentWidth / 2)] = 'gem';
+        tiles[19][currentX + 1] = 'enemy_skeleton';
+        tiles[10][currentX + 2] = 'enemy_bat';
+        currentX += segmentWidth + 1;
+      } else if (segmentType === 5) {
+        // Biome Hazard Corridor
+        if (world.biome === 'caverns') {
+          tiles[2][currentX + 1] = 'spike_down';
+          tiles[2][currentX + 3] = 'spike_down';
+          tiles[19][currentX + 2] = 'coin';
+        } else if (world.biome === 'frost') {
+          for (let ix = currentX; ix < currentX + segmentWidth; ix++) {
+            tiles[20][ix] = 'ice';
+          }
+          tiles[19][currentX + 2] = 'coin';
+          tiles[19][currentX + 3] = 'gem';
+        } else if (world.biome === 'magma') {
+          for (let lx = currentX + 1; lx < currentX + segmentWidth - 1; lx++) {
+            tiles[20][lx] = 'lava';
+          }
+          for (let bx = currentX; bx < currentX + segmentWidth; bx++) {
+            tiles[16][bx] = 'solid_top';
+          }
+          tiles[15][currentX + 2] = 'coin';
+        } else {
           tiles[19][currentX + 1] = 'spike_up';
+          tiles[16][currentX + 1] = 'solid_top';
+          tiles[16][currentX + 2] = 'solid_top';
+          tiles[15][currentX + 1] = 'coin';
         }
+        currentX += segmentWidth;
+      } else {
+        // Flat Skirmish Run
+        if (rng() > 0.5) tiles[19][currentX + 1] = 'spike_up';
         tiles[19][currentX + 2] = 'coin';
         tiles[19][currentX + 3] = 'coin';
-        if (rng() > 0.4) {
-          tiles[19][currentX] = 'enemy_slime';
+        if (rng() > 0.35) {
+          tiles[19][currentX] = rng() > 0.5 ? 'enemy_slime' : 'enemy_goblin';
         }
         currentX += segmentWidth;
       }
     }
 
     // ----------------------------------------------------
-    // CHECKPOINT, KEY & LOCKED DOOR PLACEMENT
+    // CHECKPOINT, KEY & LOCKED ARCHWAY PLACEMENT (Guaranteed Clear)
     // ----------------------------------------------------
-    // 1. Mid-level Checkpoint
     const cpX = Math.floor(width * 0.45);
-    tiles[20][cpX] = 'solid';
+    for (let cx = cpX - 1; cx <= cpX + 1; cx++) {
+      tiles[20][cx] = 'solid';
+      tiles[19][cx] = 'empty';
+      tiles[18][cx] = 'empty';
+    }
     tiles[19][cpX] = 'checkpoint';
 
-    // 2. Key placement (elevated on platform guarded by enemies)
-    const keyX = Math.floor(width * 0.65);
-    tiles[15][keyX - 1] = 'solid_top';
-    tiles[15][keyX] = 'solid_top';
-    tiles[15][keyX + 1] = 'solid_top';
+    const keyX = Math.floor(width * 0.66);
+    for (let kx = keyX - 2; kx <= keyX + 2; kx++) {
+      tiles[15][kx] = 'solid_top';
+      tiles[14][kx] = 'empty';
+      tiles[13][kx] = 'empty';
+    }
     tiles[14][keyX] = 'key';
     tiles[14][keyX - 1] = 'enemy_skeleton';
+    tiles[20][keyX - 3] = 'solid';
+    tiles[19][keyX - 3] = 'spring';
+    tiles[18][keyX - 3] = 'empty';
 
-    // 3. Locked Door before the exit
+    // Real Locked Archway before Exit
     const doorX = width - 8;
-    tiles[20][doorX] = 'solid';
-    tiles[19][doorX] = 'door';
+    for (let dx = doorX - 1; dx <= doorX + 2; dx++) {
+      tiles[20][dx] = 'solid';
+      tiles[19][dx] = 'empty';
+      tiles[18][dx] = 'empty';
+    }
+    for (let dy = 10; dy <= 17; dy++) {
+      tiles[dy][doorX] = 'solid';
+    }
+    tiles[18][doorX] = 'door';
+    tiles[19][doorX] = 'empty';
 
-    // 4. Exit Portal behind the door
+    // Exit Portal cleanly behind doorway
     const exitX = width - 4;
-    tiles[20][exitX - 1] = 'solid';
-    tiles[20][exitX] = 'solid';
-    tiles[20][exitX + 1] = 'solid';
+    for (let ex = exitX - 1; ex <= exitX + 1; ex++) {
+      tiles[20][ex] = 'solid';
+      tiles[19][ex] = 'empty';
+      tiles[18][ex] = 'empty';
+    }
     tiles[18][exitX] = 'exit';
 
     targetTime = Math.round(28 + width * 0.42);

@@ -174,8 +174,9 @@ function buildLevel2(): LevelData {
 
   // Dungeon archway & Key Puzzle
   // Tower 1
-  for (let y = 8; y <= 17; y++) tiles[y][15] = 'solid';
-  tiles[14][15] = 'door'; // Locked Door
+  for (let y = 6; y <= 15; y++) tiles[y][15] = 'solid';
+  tiles[16][15] = 'door'; // Locked Door (2 tiles tall spanning rows 16-17 above floor row 18)
+  tiles[17][15] = 'empty';
 
   // Key on upper ledge
   for (let x = 6; x <= 12; x++) tiles[12][x] = 'solid';
@@ -285,8 +286,9 @@ function buildLevel3(): LevelData {
   tiles[14][28] = 'enemy_skeleton';
   tiles[14][33] = 'checkpoint';
 
-  // Vertical crystal ascent
-  for (let x = 36; x <= 39; x++) tiles[11][x] = 'solid';
+  // Vertical crystal ascent with moving crystal lift
+  tiles[14][36] = 'moving_plat_h';
+  tiles[14][37] = 'moving_plat_h';
   for (let x = 42; x <= 45; x++) tiles[8][x] = 'solid';
   tiles[7][44] = 'gem';
 
@@ -372,8 +374,9 @@ function buildLevel4(): LevelData {
   tiles[7][54] = 'key';
 
   // Lower locked vault
-  for (let y = 9; y <= 16; y++) tiles[y][60] = 'solid';
-  tiles[15][60] = 'door'; // Locked
+  for (let y = 8; y <= 13; y++) tiles[y][60] = 'solid';
+  tiles[14][60] = 'door'; // Locked (2 tiles tall spanning rows 14-15 above floor row 16)
+  tiles[15][60] = 'empty';
   for (let x = 60; x <= 76; x++) tiles[16][x] = 'solid';
 
   tiles[15][66] = 'gem';
@@ -450,8 +453,9 @@ function buildLevel5(): LevelData {
   tiles[7][54] = 'gem';
 
   // Locked Gate to Exit
-  for (let y = 12; y <= 17; y++) tiles[y][64] = 'solid';
+  for (let y = 10; y <= 15; y++) tiles[y][64] = 'solid';
   tiles[16][64] = 'door';
+  tiles[17][64] = 'empty';
 
   // Final stretch
   tiles[17][68] = 'coin';
@@ -584,8 +588,9 @@ function buildLevel7(): LevelData {
   tiles[19][53] = 'spring';
 
   // Vault Door
-  for (let y = 14; y <= 19; y++) tiles[y][62] = 'solid';
+  for (let y = 12; y <= 17; y++) tiles[y][62] = 'solid';
   tiles[18][62] = 'door';
+  tiles[19][62] = 'empty';
 
   // Final guard stretch
   tiles[19][66] = 'enemy_slime';

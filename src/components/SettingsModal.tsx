@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Volume2,
-  VolumeX,
   Monitor,
   Tv,
   Palette,
@@ -9,9 +8,7 @@ import {
   Sparkles,
   Smartphone,
   Flame,
-  Shield,
   Vibrate,
-  RotateCw,
   Lock,
 } from 'lucide-react';
 import {
@@ -20,11 +17,11 @@ import {
   GameSettings,
   HandheldSkin,
   LevelStats,
-  MobileControlMode,
   SKIN_CONFIGS,
   isSkinUnlocked,
 } from '../types';
 import { soundManager } from '../audio/SoundManager';
+import { isMobileOrTabletDevice } from '../utils/device';
 
 interface SettingsModalProps {
   settings: GameSettings;
@@ -41,6 +38,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenSkinsModal,
   onClose,
 }) => {
+  const isTouchDevice = isMobileOrTabletDevice();
   return (
     <div className="fixed inset-0 bg-[#0f0c29]/90 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-in fade-in duration-200 font-sans">
       <div className="bg-[#1a1a2e] border-4 border-white rounded-3xl max-w-xl w-full p-5 sm:p-7 shadow-[8px_8px_0_0_#000] space-y-5 max-h-[92vh] flex flex-col">
@@ -184,112 +182,106 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               })}
             </div>
 
-            {/* HAPTIC VIBRATION TOGGLE */}
-            <div className="flex items-center justify-between pt-2 border-t border-white/10">
-              <span className="text-white flex items-center gap-2">
-                <Vibrate size={15} className="text-[#FFD700]" /> HAPTIC TACTILE VIBRATION
-              </span>
-              <button
-                onClick={() => onUpdateSettings({ vibrationEnabled: !(settings.vibrationEnabled ?? true) })}
-                className={`px-3 py-1 rounded-lg font-black text-[9px] border border-black ${
-                  settings.vibrationEnabled ?? true ? 'bg-[#FFD700] text-black' : 'bg-[#1a1a2e] text-[#8E9299]'
-                }`}
-              >
-                {settings.vibrationEnabled ?? true ? 'ON' : 'OFF'}
-              </button>
-            </div>
+            {/* MOBILE & TABLET ONLY: Haptics, Control Layout & Orientation */}
+            {isTouchDevice ? (
+              <>
+                <div className="flex items-center justify-between pt-2 border-t border-white/10">
+                  <span className="text-white flex items-center gap-2">
+                    <Vibrate size={15} className="text-[#FFD700]" /> HAPTIC VIBRATION
+                  </span>
+                  <button
+                    onClick={() => onUpdateSettings({ vibrationEnabled: !(settings.vibrationEnabled ?? true) })}
+                    className={`px-3 py-1 rounded-lg font-black text-[9px] border border-black whitespace-nowrap ${
+                      settings.vibrationEnabled ?? true ? 'bg-[#FFD700] text-black' : 'bg-[#1a1a2e] text-[#8E9299]'
+                    }`}
+                  >
+                    {settings.vibrationEnabled ?? true ? 'ON' : 'OFF'}
+                  </button>
+                </div>
 
-            {/* TOUCH CONTROLS STYLE */}
-            <div className="flex flex-col gap-2 pt-2 border-t border-white/10">
-              <div className="flex items-center justify-between">
-                <span className="text-white flex items-center gap-2">
-                  <Gamepad2 size={15} className="text-[#00FFD1]" /> MOBILE & TABLET CONTROL STYLE
-                </span>
-                <span className="text-[9px] text-[#FFD700] uppercase font-pixel">
-                  {settings.mobileControlMode === 'handheld' ? 'HANDHELD' : 'TRANSPARENT OVERLAY'}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => {
-                    soundManager.playCoin();
-                    onUpdateSettings({ mobileControlMode: 'overlay' });
-                  }}
-                  className={`p-2 rounded-xl border-2 font-pixel text-[8.5px] uppercase transition-all ${
-                    (settings.mobileControlMode || 'overlay') === 'overlay'
-                      ? 'bg-[#00FFD1] text-black border-black font-black shadow-[2px_2px_0_0_#000]'
-                      : 'bg-[#1a1a2e] text-[#8E9299] border-white/30 hover:text-white'
-                  }`}
-                >
-                  TRANSPARENT OVERLAY
-                </button>
-                <button
-                  onClick={() => {
-                    soundManager.playCoin();
-                    onUpdateSettings({ mobileControlMode: 'handheld' });
-                  }}
-                  className={`p-2 rounded-xl border-2 font-pixel text-[8.5px] uppercase transition-all ${
-                    settings.mobileControlMode === 'handheld'
-                      ? 'bg-[#FFD700] text-black border-black font-black shadow-[2px_2px_0_0_#000]'
-                      : 'bg-[#1a1a2e] text-[#8E9299] border-white/30 hover:text-white'
-                  }`}
-                >
-                  HANDHELD CONSOLE
-                </button>
-              </div>
-            </div>
-
-            {/* ON-SCREEN TOUCH CONTROLS ON PC TOGGLE */}
-            <div className="flex items-center justify-between pt-2 border-t border-white/10">
-              <div className="space-y-0.5">
-                <span className="text-white flex items-center gap-2">
-                  <Monitor size={15} className="text-[#00FFD1]" /> CONTROLS ON PC
-                </span>
-                <span className="text-[9px] text-[#8E9299] block font-sans">
-                  {settings.showTouchControls
-                    ? 'Always visible (translucent touch overlay)'
-                    : 'Hidden on PC (keyboard active) • Translucent on mobile'}
+                <div className="flex flex-col gap-2 pt-2 border-t border-white/10">
+                  <div className="flex items-center justify-between">
+                    <span className="text-white flex items-center gap-2">
+                      <Gamepad2 size={15} className="text-[#00FFD1]" /> ON-SCREEN CONTROLLER LAYOUT
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => {
+                        soundManager.playCoin();
+                        onUpdateSettings({ mobileControlMode: 'overlay' });
+                      }}
+                      className={`p-2 rounded-xl border-2 font-pixel text-[8.5px] uppercase transition-all whitespace-nowrap ${
+                        (settings.mobileControlMode || 'overlay') === 'overlay'
+                          ? 'bg-[#00FFD1] text-black border-black font-black shadow-[2px_2px_0_0_#000]'
+                          : 'bg-[#1a1a2e] text-[#8E9299] border-white/30 hover:text-white'
+                      }`}
+                    >
+                      TRANSPARENT OVERLAY
+                    </button>
+                    <button
+                      onClick={() => {
+                        soundManager.playCoin();
+                        onUpdateSettings({ mobileControlMode: 'handheld' });
+                      }}
+                      className={`p-2 rounded-xl border-2 font-pixel text-[8.5px] uppercase transition-all whitespace-nowrap ${
+                        settings.mobileControlMode === 'handheld'
+                          ? 'bg-[#FFD700] text-black border-black font-black shadow-[2px_2px_0_0_#000]'
+                          : 'bg-[#1a1a2e] text-[#8E9299] border-white/30 hover:text-white'
+                      }`}
+                    >
+                      HANDHELD CONSOLE
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-between pt-2 border-t border-white/10">
+                <div className="space-y-0.5">
+                  <span className="text-white flex items-center gap-2">
+                    <Monitor size={15} className="text-[#00FFD1]" /> DESKTOP INPUT MODE
+                  </span>
+                  <span className="text-[10px] text-[#8E9299] block font-sans">
+                    Keyboard & Gamepad active. On-screen touch controls are hidden on laptops and PCs.
+                  </span>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg font-pixel text-[8.5px] bg-[#00FFD1]/15 border border-[#00FFD1]/40 text-[#00FFD1] whitespace-nowrap">
+                  KEYBOARD
                 </span>
               </div>
-              <button
-                onClick={() => onUpdateSettings({ showTouchControls: !settings.showTouchControls })}
-                className={`px-3 py-1 rounded-lg font-black text-[9px] border border-black ${
-                  settings.showTouchControls ? 'bg-[#00FFD1] text-black' : 'bg-[#1a1a2e] text-[#8E9299]'
-                }`}
-              >
-                {settings.showTouchControls ? 'ALWAYS ON' : 'AUTO (OFF ON PC)'}
-              </button>
-            </div>
+            )}
           </div>
 
-          {/* 3. MOBILE ORIENTATION PREFERENCE */}
-          <div className="bg-[#24243e] p-4 rounded-2xl border-3 border-white shadow-[4px_4px_0_0_#000] space-y-2.5">
-            <div className="flex items-center gap-2 text-white font-bold">
-              <Smartphone size={16} className="text-[#FFD700]" /> DISPLAY ORIENTATION MODE
+          {/* 3. MOBILE ORIENTATION PREFERENCE (Mobile & Tablet Only) */}
+          {isTouchDevice && (
+            <div className="bg-[#24243e] p-4 rounded-2xl border-3 border-white shadow-[4px_4px_0_0_#000] space-y-2.5">
+              <div className="flex items-center gap-2 text-white font-bold">
+                <Smartphone size={16} className="text-[#FFD700]" /> DISPLAY ORIENTATION MODE
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: 'auto', name: 'Auto Detect' },
+                  { id: 'landscape', name: 'Landscape' },
+                  { id: 'portrait', name: 'Portrait' },
+                ].map((mode) => (
+                  <button
+                    key={mode.id}
+                    onClick={() => {
+                      soundManager.playCoin();
+                      onUpdateSettings({ forceOrientation: mode.id as 'auto' | 'landscape' | 'portrait' });
+                    }}
+                    className={`p-2 rounded-xl border-2 text-[10px] font-black text-center transition-all whitespace-nowrap ${
+                      (settings.forceOrientation || 'auto') === mode.id
+                        ? 'bg-[#FFD700] border-black text-black shadow-[2px_2px_0_0_#000]'
+                        : 'bg-[#1a1a2e] border-white/40 text-[#8E9299] hover:text-white'
+                    }`}
+                  >
+                    {mode.name}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: 'auto', name: 'Auto Detect' },
-                { id: 'landscape', name: 'Landscape Only' },
-                { id: 'portrait', name: 'Portrait Handheld' },
-              ].map((mode) => (
-                <button
-                  key={mode.id}
-                  onClick={() => {
-                    soundManager.playCoin();
-                    onUpdateSettings({ forceOrientation: mode.id as any });
-                  }}
-                  className={`p-2 rounded-xl border-2 text-[10px] font-black text-center transition-all ${
-                    (settings.forceOrientation || 'auto') === mode.id
-                      ? 'bg-[#FFD700] border-black text-black shadow-[2px_2px_0_0_#000]'
-                      : 'bg-[#1a1a2e] border-white/40 text-[#8E9299] hover:text-white'
-                  }`}
-                >
-                  {mode.name}
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
 
           {/* 4. AUDIO SFX & CHIPTUNE VOLUMES */}
           <div className="space-y-3 bg-[#24243e] p-4 rounded-2xl border-3 border-white shadow-[4px_4px_0_0_#000]">

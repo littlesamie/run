@@ -51,19 +51,20 @@ export function drawHero(
   animState: string,
   frame: number,
   isInvulnerable: boolean,
-  isDashing: boolean
+  isDashing: boolean,
+  isBashActive = false
 ) {
   ctx.save();
 
   // Flickering when invulnerable
   if (isInvulnerable && Math.floor(Date.now() / 60) % 2 === 0) {
-    ctx.globalAlpha = 0.4;
+    ctx.globalAlpha = 0.45;
   }
 
-  // Dash ghost trail
-  if (isDashing) {
-    ctx.shadowColor = hero === 'rogue' ? '#06b6d4' : hero === 'wizard' ? '#a855f7' : '#f59e0b';
-    ctx.shadowBlur = 8;
+  // Dash / Bash glow aura
+  if (isDashing || isBashActive) {
+    ctx.shadowColor = isBashActive ? '#fbbf24' : hero === 'rogue' ? '#06b6d4' : hero === 'wizard' ? '#a855f7' : '#f59e0b';
+    ctx.shadowBlur = 10;
   }
 
   const flipX = facing === 'left';
@@ -72,6 +73,14 @@ export function drawHero(
 
   if (hero === 'knight') {
     drawKnightSprite(ctx, drawX, drawY, flipX, animState, frame);
+    if (isBashActive) {
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      const shieldX = flipX ? drawX - 4 : drawX + 14;
+      ctx.beginPath();
+      ctx.arc(shieldX + 3, drawY + 11, 11, flipX ? Math.PI * 0.55 : -Math.PI * 0.45, flipX ? Math.PI * 1.45 : Math.PI * 0.45);
+      ctx.stroke();
+    }
   } else if (hero === 'rogue') {
     drawRogueSprite(ctx, drawX, drawY, flipX, animState, frame);
   } else {
@@ -386,7 +395,18 @@ export function drawEnemy(
       drawGoblin(ctx, x, y, flipX, enemy.animFrame);
       break;
     case 'boss_titan':
-      drawBossTitan(ctx, x, y, enemy.w, enemy.h, enemy.health, enemy.maxHealth, enemy.bossPhase || 1, enemy.animFrame);
+      drawBossTitan(
+        ctx,
+        x,
+        y,
+        enemy.w,
+        enemy.h,
+        enemy.health,
+        enemy.maxHealth,
+        enemy.bossPhase || 1,
+        enemy.animFrame,
+        enemy.state
+      );
       break;
   }
 
@@ -560,26 +580,34 @@ function drawBossTitan(
   health: number,
   maxHealth: number,
   phase: number,
-  frame: number
+  frame: number,
+  state?: string
 ) {
   ctx.save();
+  const isCharging = state === 'charge' || state === 'alert';
+
+  if (isCharging) {
+    ctx.strokeStyle = state === 'charge' ? '#ef4444' : '#f97316';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x - 3, y - 2, w + 6, h + 4);
+  }
 
   // Mechanical Titan Body
   ctx.fillStyle = '#1e293b'; // Slate hull
   ctx.fillRect(x + 4, y + 8, w - 8, h - 12);
-  ctx.fillStyle = '#334155';
+  ctx.fillStyle = isCharging ? '#451a1a' : '#334155';
   ctx.fillRect(x + 8, y + 12, w - 16, h - 20);
 
   // Shoulder Plating
-  ctx.fillStyle = '#475569';
+  ctx.fillStyle = isCharging ? '#dc2626' : '#475569';
   ctx.fillRect(x, y + 4, 12, 14);
   ctx.fillRect(x + w - 12, y + 4, 12, 14);
-  ctx.fillStyle = '#64748b';
+  ctx.fillStyle = isCharging ? '#fbbf24' : '#64748b';
   ctx.fillRect(x + 2, y + 2, 8, 4);
   ctx.fillRect(x + w - 10, y + 2, 8, 4);
 
-  // Glowing Core Reactor (Pulses with phase)
-  const coreColor = phase === 2 ? '#ef4444' : '#38bdf8';
+  // Glowing Core Reactor (Pulses with phase / charge)
+  const coreColor = phase === 2 || isCharging ? '#ef4444' : '#38bdf8';
   const pulse = Math.sin(Date.now() / 120) * 2;
   ctx.fillStyle = coreColor;
   ctx.beginPath();
@@ -593,15 +621,15 @@ function drawBossTitan(
   // Titan Head & Visor
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(x + w / 2 - 10, y, 20, 10);
-  ctx.fillStyle = phase === 2 ? '#f87171' : '#67e8f9';
+  ctx.fillStyle = phase === 2 || isCharging ? '#f87171' : '#67e8f9';
   ctx.fillRect(x + w / 2 - 8, y + 3, 16, 4);
 
   // Heavy Metal Fists
-  const fistBob = Math.sin(Date.now() / 200) * 4;
+  const fistBob = Math.sin(Date.now() / (isCharging ? 90 : 200)) * 4;
   ctx.fillStyle = '#1e293b';
   ctx.fillRect(x - 6, y + h - 16 + fistBob, 12, 16);
   ctx.fillRect(x + w - 6, y + h - 16 - fistBob, 12, 16);
-  ctx.fillStyle = '#94a3b8';
+  ctx.fillStyle = isCharging ? '#f97316' : '#94a3b8';
   ctx.fillRect(x - 4, y + h - 14 + fistBob, 8, 12);
   ctx.fillRect(x + w - 4, y + h - 14 - fistBob, 8, 12);
 
@@ -919,4 +947,47 @@ export function drawExitPortal(ctx: CanvasRenderingContext2D, x: number, y: numb
   ctx.fill();
 
   ctx.restore();
+}
+
+export function drawMovingPlatform(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  type: 'horizontal' | 'vertical' | 'falling',
+  biome: string
+) {
+  const px = Math.floor(x);
+  const py = Math.floor(y);
+
+  const accent =
+    biome === 'magma'
+      ? '#f97316'
+      : biome === 'frost'
+      ? '#38bdf8'
+      : biome === 'caverns'
+      ? '#a855f7'
+      : biome === 'cyber'
+      ? '#ec4899'
+      : '#00FFD1';
+
+  // Metallic dark chassis
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(px, py, w, h);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(px + 1, py + 1, w - 2, h - 2);
+
+  // Glowing top tread
+  ctx.fillStyle = accent;
+  ctx.fillRect(px + 1, py + 1, w - 2, 3);
+
+  // Thruster / rail nodes
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(px + 3, py + Math.floor(h / 2), 3, 2);
+  ctx.fillRect(px + w - 6, py + Math.floor(h / 2), 3, 2);
+
+  // Direction indicator dot in center
+  ctx.fillStyle = type === 'vertical' ? '#fbbf24' : '#ffffff';
+  ctx.fillRect(px + Math.floor(w / 2) - 2, py + Math.floor(h / 2), 4, 2);
 }
